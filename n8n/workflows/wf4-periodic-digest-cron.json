@@ -1,0 +1,56 @@
+{
+  "name": "DompetKu WF-4 — Weekly & Monthly Telegram Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 13 * * 0" }]
+        }
+      },
+      "id": "weekly-cron",
+      "name": "Weekly Sunday 20:00 WIB",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 220]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 2 1 * *" }]
+        }
+      },
+      "id": "monthly-cron",
+      "name": "Monthly Day 1 09:00 WIB",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 420]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/telegram_links?notify_weekly_digest=eq.true&select=user_id,telegram_chat_id",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        }
+      },
+      "id": "fetch-digest-users",
+      "name": "Fetch Digest Subscribers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 320]
+    }
+  ],
+  "connections": {
+    "Weekly Sunday 20:00 WIB": {
+      "main": [[{ "node": "Fetch Digest Subscribers", "type": "main", "index": 0 }]]
+    },
+    "Monthly Day 1 09:00 WIB": {
+      "main": [[{ "node": "Fetch Digest Subscribers", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

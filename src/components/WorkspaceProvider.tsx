@@ -1,0 +1,1797 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  archiveAccountAction,
+  contributeGoalAction,
+  convertWishlistToGoalAction,
+  createAccountAction,
+  createCategoryAction,
+  createDebtAction,
+  createGoalAction,
+  createInvestmentAction,
+  createRecurringRuleAction,
+  createWishlistAction,
+  deleteBudgetAction,
+  deleteCategoryAction,
+  deleteDebtAction,
+  deleteGoalAction,
+  deleteInvestmentAction,
+  deleteRecurringRuleAction,
+  deleteTransactionAction,
+  deleteWishlistAction,
+  discardReceiptDraftAction,
+  executeRecurringNowAction,
+  generateTelegramLinkCodeAction,
+  getReceiptSignedUrlAction,
+  moveWishlistAction,
+  payDebtAction,
+  purchaseWishlistAction,
+  recordInvestmentTxAction,
+  recordSplitBillAction,
+  recordTransactionAction,
+  reorderAccountsAction,
+  reorderGoalsAction,
+  saveDashboardLayoutAction,
+  toggleRecurringRuleAction,
+  unlinkTelegramAction,
+  updateInvestmentMarketAction,
+  updateProfileAction,
+  updateTelegramPrefsAction,
+  updateTransactionAction,
+  upsertBudgetAction,
+} from "@/app/(app)/actions";
+import {
+  DEFAULT_DASHBOARD_LAYOUT,
+  sanitizeDashboardLayout,
+} from "@/lib/dashboard-layout";
+import { formatIDR } from "@/lib/format";
+import type {
+  Account,
+  AccountType,
+  AssetType,
+  BudgetGroup,
+  Category,
+  CategoryType,
+  DashboardLayoutData,
+  Debt,
+  DebtDirection,
+  DebtPayment,
+  Goal,
+  Investment,
+  InvestmentActionType,
+  MarketProvider,
+  MonthlyBudget,
+  RecurringFrequency,
+  RecurringRule,
+  SplitShareInput,
+  TelegramLinkCode,
+  TelegramLinkInfo,
+  Transaction,
+  TransactionSource,
+  TransactionType,
+  UserProfile,
+  WishlistItem,
+  WishlistPriority,
+  WorkspaceSnapshot,
+} from "@/types/finance";
+
+const PREVIEW_STORAGE_KEY = "dompetku_preview_workspace_v2";
+const PRIVACY_STORAGE_KEY = "dompetku_privacy_mode_v1";
+
+function applyBalanceLocally(
+  accounts: Account[],
+  type: TransactionType,
+  accountId: string,
+  toAccountId: string | null,
+  amount: number,
+  sign: 1 | -1
+): Account[] {
+  const delta = amount * sign;
+  return accounts.map((acc) => {
+    if (type === "income" && acc.id === accountId) {
+      return {
+        ...acc,
+        balance: acc.type === "credit_card" ? acc.balance - delta : acc.balance + delta,
+      };
+    }
+    if (type === "expense" && acc.id === accountId) {
+      return {
+        ...acc,
+        balance: acc.type === "credit_card" ? acc.balance + delta : acc.balance - delta,
+      };
+    }
+    if (type === "transfer") {
+      if (acc.id === accountId) {
+        return { ...acc, balance: acc.balance - delta };
+      }
+      if (acc.id === toAccountId) {
+        return {
+          ...acc,
+          balance: acc.type === "credit_card" ? acc.balance - delta : acc.balance + delta,
+        };
+      }
+    }
+    return acc;
+  });
+}
+
+function advanceDate(dateStr: string, freq: RecurringFrequency, dayOfMonth: number | null): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  if (freq === "daily") dt.setDate(dt.getDate() + 1);
+  else if (freq === "weekly") dt.setDate(dt.getDate() + 7);
+  else if (freq === "yearly") dt.setFullYear(dt.getFullYear() + 1);
+  else {
+    const targetMonth = m; // next month (0-indexed)
+    const targetYear = targetMonth > 11 ? y + 1 : y;
+    const normMonth = targetMonth % 12;
+    const maxDay = new Date(targetYear, normMonth + 1, 0).getDate();
+    const clampedDay = Math.min(dayOfMonth ?? d, maxDay);
+    return `${targetYear}-${String(normMonth + 1).padStart(2, "0")}-${String(clampedDay).padStart(2, "0")}`;
+  }
+  const ny = dt.getFullYear();
+  const nm = String(dt.getMonth() + 1).padStart(2, "0");
+  const nd = String(dt.getDate()).padStart(2, "0");
+  return `${ny}-${nm}-${nd}`;
+}
+
+interface WorkspaceContextValue {
+  mode: "supabase" | "preview";
+  profile: UserProfile;
+  accounts: Account[];
+  categories: Category[];
+  transactions: Transaction[];
+  budgets: MonthlyBudget[];
+  goals: Goal[];
+  wishlist: WishlistItem[];
+  investments: Investment[];
+  debts: Debt[];
+  debtPayments: DebtPayment[];
+  recurringRules: RecurringRule[];
+  telegramLink: TelegramLinkInfo | null;
+  dashboardLayout: DashboardLayoutData;
+  privacyMode: boolean;
+  togglePrivacyMode: () => void;
+  formatMoney: (amount: number) => string;
+  toast: string | null;
+  notify: (msg: string) => void;
+
+  // Fase 1 Mutations
+  addAccount: (input: {
+    name: string;
+    type: AccountType;
+    initial_balance: number;
+    credit_limit: number | null;
+    billing_day: number | null;
+    due_day: number | null;
+    is_emergency_fund: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  toggleArchiveAccount: (id: string, archived: boolean) => Promise<void>;
+  reorderAccounts: (orderedIds: string[]) => Promise<void>;
+
+  addTransaction: (input: {
+    type: TransactionType;
+    account_id: string;
+    to_account_id: string | null;
+    category_id: string | null;
+    amount: number;
+    merchant: string;
+    note: string;
+    occurred_at: string;
+    receipt_path?: string | null;
+    source?: TransactionSource;
+    metadata?: Record<string, unknown>;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  discardReceiptDraft: (receiptPath: string) => Promise<void>;
+  openReceiptImage: (receiptPath: string) => Promise<void>;
+  generateTelegramCode: () => Promise<TelegramLinkCode | null>;
+  updateTelegramPrefs: (prefs: {
+    notify_reminders: boolean;
+    notify_weekly_digest: boolean;
+    notify_monthly_digest: boolean;
+  }) => Promise<void>;
+  unlinkTelegram: () => Promise<void>;
+  simulatePreviewTelegramLink: (username: string) => void;
+  addSplitBill: (input: {
+    account_id: string;
+    category_id: string | null;
+    total_amount: number;
+    merchant: string;
+    note: string;
+    occurred_at: string;
+    shares: SplitShareInput[];
+  }) => Promise<{ ok: boolean; error?: string }>;
+  editTransaction: (input: {
+    id: string;
+    type: TransactionType;
+    account_id: string;
+    to_account_id: string | null;
+    category_id: string | null;
+    amount: number;
+    merchant: string;
+    note: string;
+    occurred_at: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  removeTransaction: (id: string) => Promise<void>;
+
+  addCategory: (input: {
+    name: string;
+    type: CategoryType;
+    budget_group: BudgetGroup | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  removeCategory: (id: string) => Promise<void>;
+  saveBudget: (input: {
+    category_id: string;
+    period_month: string;
+    limit_amount: number;
+  }) => Promise<void>;
+  removeBudget: (id: string) => Promise<void>;
+  saveProfile: (input: Partial<UserProfile>) => Promise<{ ok: boolean; error?: string }>;
+  updateDashboardLayout: (next: DashboardLayoutData) => void;
+  resetDashboardLayout: () => void;
+
+  // Fase 2 Mutations
+  addGoal: (input: {
+    title: string;
+    target_amount: number;
+    deadline: string | null;
+    linked_account_id: string | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  contributeGoal: (input: {
+    goal_id: string;
+    amount: number;
+    source_account_id: string | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  removeGoal: (id: string) => Promise<void>;
+  reorderGoals: (orderedIds: string[]) => Promise<void>;
+
+  addWishlistItem: (input: {
+    title: string;
+    estimated_price: number;
+    priority: WishlistPriority;
+    notes: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  moveWishlistItems: (
+    nextList: WishlistItem[]
+  ) => Promise<void>;
+  convertWishlistToGoal: (
+    wishlistId: string,
+    deadline: string | null
+  ) => Promise<void>;
+  purchaseWishlistItem: (
+    wishlistId: string,
+    accountId: string,
+    categoryId: string | null
+  ) => Promise<void>;
+  removeWishlistItem: (id: string) => Promise<void>;
+
+  addInvestment: (input: {
+    name: string;
+    asset_type: AssetType;
+    initial_amount: number;
+    account_id: string | null;
+    notes: string;
+    ticker?: string | null;
+    market_provider?: MarketProvider;
+    units?: number | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  updateInvestmentMarket: (input: {
+    id: string;
+    ticker: string | null;
+    market_provider: MarketProvider;
+    units: number | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  recordInvestmentTx: (input: {
+    investment_id: string;
+    action: InvestmentActionType;
+    amount: number;
+    account_id: string | null;
+    note: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  removeInvestment: (id: string) => Promise<void>;
+
+  addDebt: (input: {
+    direction: DebtDirection;
+    counterparty: string;
+    amount: number;
+    start_date: string;
+    due_date: string | null;
+    note: string;
+    account_id: string | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  payDebt: (input: {
+    debt_id: string;
+    amount: number;
+    account_id: string | null;
+    create_tx: boolean;
+    note: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  removeDebt: (id: string) => Promise<void>;
+
+  addRecurringRule: (input: {
+    title: string;
+    type: TransactionType;
+    account_id: string;
+    to_account_id: string | null;
+    category_id: string | null;
+    amount: number;
+    frequency: RecurringFrequency;
+    day_of_month: number | null;
+    next_run_date: string;
+    auto_create: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  toggleRecurringRule: (
+    id: string,
+    patch: { is_active?: boolean; auto_create?: boolean }
+  ) => Promise<void>;
+  executeRecurringNow: (id: string) => Promise<void>;
+  removeRecurringRule: (id: string) => Promise<void>;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function WorkspaceProvider({
+  initial,
+  children,
+}: {
+  initial: WorkspaceSnapshot;
+  children: ReactNode;
+}) {
+  const [profile, setProfile] = useState<UserProfile>(initial.profile);
+  const [accounts, setAccounts] = useState<Account[]>(initial.accounts);
+  const [categories, setCategories] = useState<Category[]>(initial.categories);
+  const [transactions, setTransactions] = useState<Transaction[]>(initial.transactions);
+  const [budgets, setBudgets] = useState<MonthlyBudget[]>(initial.budgets);
+  const [goals, setGoals] = useState<Goal[]>(initial.goals);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>(initial.wishlist);
+  const [investments, setInvestments] = useState<Investment[]>(initial.investments);
+  const [debts, setDebts] = useState<Debt[]>(initial.debts);
+  const [debtPayments, setDebtPayments] = useState<DebtPayment[]>(initial.debtPayments);
+  const [recurringRules, setRecurringRules] = useState<RecurringRule[]>(
+    initial.recurringRules
+  );
+  const [telegramLink, setTelegramLink] = useState<TelegramLinkInfo | null>(
+    initial.telegramLink
+  );
+  const [dashboardLayout, setDashboardLayout] = useState<DashboardLayoutData>(
+    initial.dashboardLayout
+  );
+  const [privacyMode, setPrivacyMode] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [hydratedPreview, setHydratedPreview] = useState(initial.mode !== "preview");
+
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const savedPrivacy = localStorage.getItem(PRIVACY_STORAGE_KEY);
+        if (savedPrivacy === "1") setPrivacyMode(true);
+
+        if (initial.mode === "preview") {
+          const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
+            if (parsed.profile) setProfile(parsed.profile);
+            if (Array.isArray(parsed.accounts)) setAccounts(parsed.accounts);
+            if (Array.isArray(parsed.categories)) setCategories(parsed.categories);
+            if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
+            if (Array.isArray(parsed.budgets)) setBudgets(parsed.budgets);
+            if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
+            if (Array.isArray(parsed.wishlist)) setWishlist(parsed.wishlist);
+            if (Array.isArray(parsed.investments)) setInvestments(parsed.investments);
+            if (Array.isArray(parsed.debts)) setDebts(parsed.debts);
+            if (Array.isArray(parsed.debtPayments)) setDebtPayments(parsed.debtPayments);
+            if (Array.isArray(parsed.recurringRules)) setRecurringRules(parsed.recurringRules);
+            if (parsed.telegramLink !== undefined) setTelegramLink(parsed.telegramLink);
+            if (parsed.dashboardLayout) {
+              setDashboardLayout(sanitizeDashboardLayout(parsed.dashboardLayout));
+            }
+          }
+          setHydratedPreview(true);
+        }
+      } catch {
+        setHydratedPreview(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initial.mode]);
+
+  useEffect(() => {
+    if (initial.mode !== "preview" || !hydratedPreview) return;
+    try {
+      const snapshot: WorkspaceSnapshot = {
+        mode: "preview",
+        profile,
+        accounts,
+        categories,
+        transactions,
+        budgets,
+        goals,
+        wishlist,
+        investments,
+        debts,
+        debtPayments,
+        recurringRules,
+        telegramLink,
+        dashboardLayout,
+      };
+      localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore
+    }
+  }, [
+    initial.mode,
+    hydratedPreview,
+    profile,
+    accounts,
+    categories,
+    transactions,
+    budgets,
+    goals,
+    wishlist,
+    investments,
+    debts,
+    debtPayments,
+    recurringRules,
+    telegramLink,
+    dashboardLayout,
+  ]);
+
+  const togglePrivacyMode = useCallback(() => {
+    setPrivacyMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(PRIVACY_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const formatMoney = useCallback(
+    (amount: number) => (privacyMode ? "Rp ••••••" : formatIDR(amount)),
+    [privacyMode]
+  );
+
+  // Fase 1 Mutations
+  const addAccount: WorkspaceContextValue["addAccount"] = async (input) => {
+    if (initial.mode === "supabase") {
+      const res = await createAccountAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setAccounts((prev) => [...prev, res.data]);
+      notify(`Akun "${res.data.name}" ditambahkan.`);
+      return { ok: true };
+    }
+
+    const created: Account = {
+      id: `acc-${Date.now()}`,
+      name: input.name.trim(),
+      type: input.type,
+      balance: Math.round(input.initial_balance),
+      credit_limit: input.type === "credit_card" ? input.credit_limit : null,
+      billing_day: input.type === "credit_card" ? input.billing_day : null,
+      due_day: input.type === "credit_card" ? input.due_day : null,
+      is_emergency_fund:
+        input.type === "credit_card" ? false : input.is_emergency_fund,
+      is_archived: false,
+      sort_order: accounts.length,
+    };
+    setAccounts((prev) => [...prev, created]);
+    notify(`Akun "${created.name}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const toggleArchiveAccount = async (id: string, archived: boolean) => {
+    setAccounts((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, is_archived: archived } : a))
+    );
+    if (initial.mode === "supabase") {
+      const res = await archiveAccountAction(id, archived);
+      if (!res.ok) notify(res.error);
+    }
+    notify(archived ? "Akun diarsipkan." : "Akun diaktifkan kembali.");
+  };
+
+  const reorderAccounts = async (orderedIds: string[]) => {
+    const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+    setAccounts((prev) =>
+      [...prev]
+        .map((a) => ({
+          ...a,
+          sort_order: orderMap.has(a.id) ? orderMap.get(a.id)! : a.sort_order,
+        }))
+        .sort((a, b) => a.sort_order - b.sort_order)
+    );
+    if (initial.mode === "supabase") {
+      await reorderAccountsAction(orderedIds);
+    }
+  };
+
+  const addTransaction: WorkspaceContextValue["addTransaction"] = async (input) => {
+    if (input.type === "transfer") {
+      const src = accounts.find((a) => a.id === input.account_id);
+      if (src?.type === "credit_card") {
+        return { ok: false, error: "Transfer tidak boleh bersumber dari kartu kredit." };
+      }
+      if (!input.to_account_id || input.to_account_id === input.account_id) {
+        return { ok: false, error: "Pilih akun tujuan transfer yang berbeda." };
+      }
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await recordTransactionAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setTransactions((prev) => [res.data, ...prev]);
+      setAccounts((prev) =>
+        applyBalanceLocally(
+          prev,
+          input.type,
+          input.account_id,
+          input.to_account_id,
+          input.amount,
+          1
+        )
+      );
+      notify("Transaksi tersimpan ke Supabase.");
+      return { ok: true };
+    }
+
+    const created: Transaction = {
+      id: `tx-${Date.now()}`,
+      type: input.type,
+      account_id: input.account_id,
+      to_account_id: input.type === "transfer" ? input.to_account_id : null,
+      category_id: input.type === "transfer" ? null : input.category_id,
+      amount: Math.round(input.amount),
+      split_receivable_total: 0,
+      is_debt_settlement: false,
+      is_investment_flow: false,
+      merchant: input.merchant.trim(),
+      note: input.note.trim(),
+      receipt_path: input.receipt_path ?? null,
+      source: input.source ?? "web",
+      occurred_at: input.occurred_at,
+    };
+
+    setTransactions((prev) => [created, ...prev]);
+    setAccounts((prev) =>
+      applyBalanceLocally(
+        prev,
+        created.type,
+        created.account_id,
+        created.to_account_id,
+        created.amount,
+        1
+      )
+    );
+    notify("Transaksi berhasil dicatat.");
+    return { ok: true };
+  };
+
+  const addSplitBill: WorkspaceContextValue["addSplitBill"] = async (input) => {
+    const shareSum = input.shares.reduce((s, item) => s + Math.round(item.amount), 0);
+    if (input.shares.length === 0 || shareSum <= 0 || shareSum >= input.total_amount) {
+      return {
+        ok: false,
+        error: "Total porsi teman harus > 0 dan lebih kecil dari total tagihan.",
+      };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await recordSplitBillAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setTransactions((prev) => [res.data.tx, ...prev]);
+      setDebts((prev) => [...res.data.debts, ...prev]);
+      setAccounts((prev) =>
+        applyBalanceLocally(prev, "expense", input.account_id, null, input.total_amount, 1)
+      );
+      notify(`Split bill dicatat + ${res.data.debts.length} piutang dibuat.`);
+      return { ok: true };
+    }
+
+    const txId = `tx-split-${Date.now()}`;
+    const createdTx: Transaction = {
+      id: txId,
+      type: "expense",
+      account_id: input.account_id,
+      to_account_id: null,
+      category_id: input.category_id,
+      amount: Math.round(input.total_amount),
+      split_receivable_total: shareSum,
+      is_debt_settlement: false,
+      is_investment_flow: false,
+      merchant: input.merchant.trim(),
+      note: input.note.trim(),
+      receipt_path: null,
+      source: "web",
+      occurred_at: input.occurred_at,
+    };
+
+    const newDebts: Debt[] = input.shares.map((s, idx) => ({
+      id: `debt-split-${Date.now()}-${idx}`,
+      direction: "receivable",
+      counterparty: s.counterparty.trim() || "Teman",
+      total_amount: Math.round(s.amount),
+      remaining_amount: Math.round(s.amount),
+      start_date: input.occurred_at.slice(0, 10),
+      due_date: s.due_date || null,
+      status: "open",
+      origin_transaction_id: txId,
+      note: `Split bill: ${input.merchant.trim() || input.note.trim()}`,
+    }));
+
+    setTransactions((prev) => [createdTx, ...prev]);
+    setDebts((prev) => [...newDebts, ...prev]);
+    setAccounts((prev) =>
+      applyBalanceLocally(prev, "expense", input.account_id, null, createdTx.amount, 1)
+    );
+    notify(`Split bill dicatat + ${newDebts.length} piutang otomatis dibuat!`);
+    return { ok: true };
+  };
+
+  const editTransaction: WorkspaceContextValue["editTransaction"] = async (input) => {
+    const oldTx = transactions.find((t) => t.id === input.id);
+    if (!oldTx) return { ok: false, error: "Transaksi tidak ditemukan." };
+
+    if (input.type === "transfer") {
+      const src = accounts.find((a) => a.id === input.account_id);
+      if (src?.type === "credit_card") {
+        return { ok: false, error: "Transfer tidak boleh bersumber dari kartu kredit." };
+      }
+      if (!input.to_account_id || input.to_account_id === input.account_id) {
+        return { ok: false, error: "Pilih akun tujuan transfer yang berbeda." };
+      }
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await updateTransactionAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setTransactions((prev) =>
+        prev.map((t) => (t.id === input.id ? res.data : t))
+      );
+      setAccounts((prev) => {
+        const reverted = applyBalanceLocally(
+          prev,
+          oldTx.type,
+          oldTx.account_id,
+          oldTx.to_account_id,
+          oldTx.amount,
+          -1
+        );
+        return applyBalanceLocally(
+          reverted,
+          res.data.type,
+          res.data.account_id,
+          res.data.to_account_id,
+          res.data.amount,
+          1
+        );
+      });
+      notify("Transaksi diperbarui.");
+      return { ok: true };
+    }
+
+    const updated: Transaction = {
+      ...oldTx,
+      type: input.type,
+      account_id: input.account_id,
+      to_account_id: input.type === "transfer" ? input.to_account_id : null,
+      category_id: input.type === "transfer" ? null : input.category_id,
+      amount: Math.round(input.amount),
+      merchant: input.merchant.trim(),
+      note: input.note.trim(),
+      occurred_at: input.occurred_at,
+    };
+
+    setTransactions((prev) => prev.map((t) => (t.id === input.id ? updated : t)));
+    setAccounts((prev) => {
+      const reverted = applyBalanceLocally(
+        prev,
+        oldTx.type,
+        oldTx.account_id,
+        oldTx.to_account_id,
+        oldTx.amount,
+        -1
+      );
+      return applyBalanceLocally(
+        reverted,
+        updated.type,
+        updated.account_id,
+        updated.to_account_id,
+        updated.amount,
+        1
+      );
+    });
+    notify("Transaksi diperbarui.");
+    return { ok: true };
+  };
+
+  const removeTransaction = async (id: string) => {
+    const target = transactions.find((t) => t.id === id);
+    if (!target) return;
+
+    if (initial.mode === "supabase") {
+      const res = await deleteTransactionAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+
+    setTransactions((prev) => prev.filter((t) => t.id !== id));
+    setDebts((prev) => prev.filter((d) => d.origin_transaction_id !== id));
+    setAccounts((prev) =>
+      applyBalanceLocally(
+        prev,
+        target.type,
+        target.account_id,
+        target.to_account_id,
+        target.amount,
+        -1
+      )
+    );
+    notify("Transaksi dihapus & saldo dikembalikan.");
+  };
+
+  const addCategory: WorkspaceContextValue["addCategory"] = async (input) => {
+    if (initial.mode === "supabase") {
+      const res = await createCategoryAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setCategories((prev) => [...prev, res.data]);
+      notify(`Kategori "${res.data.name}" ditambahkan.`);
+      return { ok: true };
+    }
+
+    const created: Category = {
+      id: `cat-${Date.now()}`,
+      name: input.name.trim(),
+      type: input.type,
+      budget_group: input.type === "expense" ? input.budget_group ?? "wants" : null,
+      icon: "tag",
+      is_default: false,
+    };
+    setCategories((prev) => [...prev, created]);
+    notify(`Kategori "${created.name}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const removeCategory = async (id: string) => {
+    if (initial.mode === "supabase") {
+      const res = await deleteCategoryAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setBudgets((prev) => prev.filter((b) => b.category_id !== id));
+    notify("Kategori dihapus.");
+  };
+
+  const saveBudget: WorkspaceContextValue["saveBudget"] = async (input) => {
+    if (initial.mode === "supabase") {
+      const res = await upsertBudgetAction(input);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+      setBudgets((prev) => {
+        const exists = prev.some((b) => b.id === res.data.id);
+        return exists
+          ? prev.map((b) => (b.id === res.data.id ? res.data : b))
+          : [...prev, res.data];
+      });
+      notify("Budget bulanan tersimpan.");
+      return;
+    }
+
+    setBudgets((prev) => {
+      const existing = prev.find(
+        (b) =>
+          b.category_id === input.category_id &&
+          b.period_month === input.period_month
+      );
+      if (existing) {
+        return prev.map((b) =>
+          b.id === existing.id
+            ? { ...b, limit_amount: Math.round(input.limit_amount) }
+            : b
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `b-${Date.now()}`,
+          category_id: input.category_id,
+          period_month: input.period_month,
+          limit_amount: Math.round(input.limit_amount),
+        },
+      ];
+    });
+    notify("Budget bulanan tersimpan.");
+  };
+
+  const removeBudget = async (id: string) => {
+    if (initial.mode === "supabase") {
+      const res = await deleteBudgetAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setBudgets((prev) => prev.filter((b) => b.id !== id));
+    notify("Budget dihapus.");
+  };
+
+  const saveProfile: WorkspaceContextValue["saveProfile"] = async (input) => {
+    const merged: UserProfile = { ...profile, ...input };
+    if (
+      merged.target_needs_pct +
+        merged.target_wants_pct +
+        merged.target_savings_pct !==
+      100
+    ) {
+      return {
+        ok: false,
+        error: "Total rasio Needs + Wants + Savings harus tepat 100%.",
+      };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await updateProfileAction(merged);
+      if (!res.ok) return { ok: false, error: res.error };
+    }
+
+    setProfile(merged);
+    notify("Pengaturan profil tersimpan.");
+    return { ok: true };
+  };
+
+  const updateDashboardLayout = useCallback(
+    (next: DashboardLayoutData) => {
+      const safe = sanitizeDashboardLayout(next);
+      setDashboardLayout(safe);
+
+      if (initial.mode === "supabase") {
+        if (layoutTimerRef.current) clearTimeout(layoutTimerRef.current);
+        layoutTimerRef.current = setTimeout(() => {
+          void saveDashboardLayoutAction(safe);
+        }, 450);
+      }
+    },
+    [initial.mode]
+  );
+
+  const resetDashboardLayout = useCallback(() => {
+    updateDashboardLayout(DEFAULT_DASHBOARD_LAYOUT);
+    notify("Layout dashboard dikembalikan ke default.");
+  }, [notify, updateDashboardLayout]);
+
+  // ============================================================
+  // Fase 2 Mutations
+  // ============================================================
+
+  const addGoal: WorkspaceContextValue["addGoal"] = async (input) => {
+    if (initial.mode === "supabase") {
+      const res = await createGoalAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setGoals((prev) => [...prev, res.data]);
+      notify(`Goal "${res.data.title}" dibuat.`);
+      return { ok: true };
+    }
+
+    const created: Goal = {
+      id: `goal-${Date.now()}`,
+      title: input.title.trim(),
+      target_amount: Math.round(input.target_amount),
+      current_amount: 0,
+      deadline: input.deadline || null,
+      linked_account_id: input.linked_account_id || null,
+      status: "active",
+      sort_order: goals.length,
+    };
+    setGoals((prev) => [...prev, created]);
+    notify(`Goal "${created.title}" dibuat.`);
+    return { ok: true };
+  };
+
+  const contributeGoal: WorkspaceContextValue["contributeGoal"] = async (input) => {
+    const goal = goals.find((g) => g.id === input.goal_id);
+    if (!goal) return { ok: false, error: "Goal tidak ditemukan." };
+    const amt = Math.round(input.amount);
+
+    if (initial.mode === "supabase") {
+      const res = await contributeGoalAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setGoals((prev) => prev.map((g) => (g.id === goal.id ? res.data : g)));
+      if (
+        input.source_account_id &&
+        goal.linked_account_id &&
+        input.source_account_id !== goal.linked_account_id
+      ) {
+        setAccounts((prev) =>
+          applyBalanceLocally(
+            prev,
+            "transfer",
+            input.source_account_id!,
+            goal.linked_account_id,
+            amt,
+            1
+          )
+        );
+      }
+      notify("Setoran goal berhasil dicatat.");
+      return { ok: true };
+    }
+
+    const nextAmt = goal.current_amount + amt;
+    setGoals((prev) =>
+      prev.map((g) =>
+        g.id === goal.id
+          ? {
+              ...g,
+              current_amount: nextAmt,
+              status: nextAmt >= g.target_amount ? "completed" : g.status,
+            }
+          : g
+      )
+    );
+    if (
+      input.source_account_id &&
+      goal.linked_account_id &&
+      input.source_account_id !== goal.linked_account_id
+    ) {
+      setAccounts((prev) =>
+        applyBalanceLocally(
+          prev,
+          "transfer",
+          input.source_account_id!,
+          goal.linked_account_id,
+          amt,
+          1
+        )
+      );
+    }
+    notify("Setoran goal berhasil dicatat.");
+    return { ok: true };
+  };
+
+  const removeGoal = async (id: string) => {
+    if (initial.mode === "supabase") {
+      const res = await deleteGoalAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setGoals((prev) => prev.filter((g) => g.id !== id));
+    notify("Goal dihapus.");
+  };
+
+  const reorderGoals = async (orderedIds: string[]) => {
+    const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+    setGoals((prev) =>
+      [...prev]
+        .map((g) => ({
+          ...g,
+          sort_order: orderMap.has(g.id) ? orderMap.get(g.id)! : g.sort_order,
+        }))
+        .sort((a, b) => a.sort_order - b.sort_order)
+    );
+    if (initial.mode === "supabase") {
+      await reorderGoalsAction(orderedIds);
+    }
+  };
+
+  const addWishlistItem: WorkspaceContextValue["addWishlistItem"] = async (input) => {
+    if (initial.mode === "supabase") {
+      const res = await createWishlistAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setWishlist((prev) => [...prev, res.data]);
+      notify(`Wishlist "${res.data.title}" ditambahkan.`);
+      return { ok: true };
+    }
+
+    const created: WishlistItem = {
+      id: `w-${Date.now()}`,
+      title: input.title.trim(),
+      estimated_price: Math.round(input.estimated_price),
+      priority: input.priority,
+      sort_order: wishlist.length,
+      product_url: "",
+      notes: input.notes.trim(),
+      status: "planned",
+      goal_id: null,
+      transaction_id: null,
+    };
+    setWishlist((prev) => [...prev, created]);
+    notify(`Wishlist "${created.title}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const moveWishlistItems = async (nextList: WishlistItem[]) => {
+    setWishlist(nextList);
+    if (initial.mode === "supabase") {
+      await moveWishlistAction(
+        nextList.map((w) => ({
+          id: w.id,
+          priority: w.priority,
+          sort_order: w.sort_order,
+        }))
+      );
+    }
+  };
+
+  const convertWishlistToGoal = async (wishlistId: string, deadline: string | null) => {
+    const item = wishlist.find((w) => w.id === wishlistId);
+    if (!item) return;
+
+    if (initial.mode === "supabase") {
+      const res = await convertWishlistToGoalAction({
+        wishlist_id: wishlistId,
+        deadline,
+      });
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+      setGoals((prev) => [...prev, res.data]);
+      setWishlist((prev) =>
+        prev.map((w) =>
+          w.id === wishlistId
+            ? { ...w, status: "converted_to_goal", goal_id: res.data.id }
+            : w
+        )
+      );
+      notify(`"${item.title}" dikonversi menjadi Goal Menabung!`);
+      return;
+    }
+
+    const newGoal: Goal = {
+      id: `goal-w-${Date.now()}`,
+      title: item.title,
+      target_amount: item.estimated_price,
+      current_amount: 0,
+      deadline,
+      linked_account_id: null,
+      status: "active",
+      sort_order: goals.length,
+    };
+    setGoals((prev) => [...prev, newGoal]);
+    setWishlist((prev) =>
+      prev.map((w) =>
+        w.id === wishlistId
+          ? { ...w, status: "converted_to_goal", goal_id: newGoal.id }
+          : w
+      )
+    );
+    notify(`"${item.title}" dikonversi menjadi Goal Menabung!`);
+  };
+
+  const purchaseWishlistItem = async (
+    wishlistId: string,
+    accountId: string,
+    categoryId: string | null
+  ) => {
+    const item = wishlist.find((w) => w.id === wishlistId);
+    if (!item) return;
+
+    if (initial.mode === "supabase") {
+      const res = await purchaseWishlistAction({
+        wishlist_id: wishlistId,
+        account_id: accountId,
+        category_id: categoryId,
+      });
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+      setTransactions((prev) => [res.data, ...prev]);
+      setAccounts((prev) =>
+        applyBalanceLocally(prev, "expense", accountId, null, res.data.amount, 1)
+      );
+      setWishlist((prev) =>
+        prev.map((w) =>
+          w.id === wishlistId
+            ? { ...w, status: "purchased", transaction_id: res.data.id }
+            : w
+        )
+      );
+      notify(`"${item.title}" ditandai sudah dibeli & tercatat di Buku Kas!`);
+      return;
+    }
+
+    const newTx: Transaction = {
+      id: `tx-w-${Date.now()}`,
+      type: "expense",
+      account_id: accountId,
+      to_account_id: null,
+      category_id: categoryId,
+      amount: item.estimated_price,
+      split_receivable_total: 0,
+      is_debt_settlement: false,
+      is_investment_flow: false,
+      merchant: item.title,
+      note: "Pembelian dari Wishlist",
+      receipt_path: null,
+      source: "web",
+      occurred_at: new Date().toISOString(),
+    };
+    setTransactions((prev) => [newTx, ...prev]);
+    setAccounts((prev) =>
+      applyBalanceLocally(prev, "expense", accountId, null, newTx.amount, 1)
+    );
+    setWishlist((prev) =>
+      prev.map((w) =>
+        w.id === wishlistId
+          ? { ...w, status: "purchased", transaction_id: newTx.id }
+          : w
+      )
+    );
+    notify(`"${item.title}" ditandai sudah dibeli & tercatat di Buku Kas!`);
+  };
+
+  const removeWishlistItem = async (id: string) => {
+    if (initial.mode === "supabase") {
+      const res = await deleteWishlistAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setWishlist((prev) => prev.filter((w) => w.id !== id));
+    notify("Wishlist dihapus.");
+  };
+
+  const addInvestment: WorkspaceContextValue["addInvestment"] = async (input) => {
+    const amt = Math.round(input.initial_amount);
+    if (initial.mode === "supabase") {
+      const res = await createInvestmentAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setInvestments((prev) => [...prev, res.data]);
+      if (amt > 0 && input.account_id) {
+        setAccounts((prev) =>
+          applyBalanceLocally(prev, "expense", input.account_id!, null, amt, 1)
+        );
+      }
+      notify(`Investasi "${res.data.name}" ditambahkan.`);
+      return { ok: true };
+    }
+
+    const created: Investment = {
+      id: `inv-${Date.now()}`,
+      name: input.name.trim(),
+      asset_type: input.asset_type,
+      cost_basis: amt,
+      current_value: amt,
+      ticker: input.ticker?.trim() || null,
+      market_provider: input.market_provider ?? "manual",
+      units: input.units && input.units > 0 ? input.units : null,
+      sort_order: investments.length,
+      notes: input.notes.trim(),
+    };
+    setInvestments((prev) => [...prev, created]);
+    if (amt > 0 && input.account_id) {
+      setAccounts((prev) =>
+        applyBalanceLocally(prev, "expense", input.account_id!, null, amt, 1)
+      );
+      setTransactions((prev) => [
+        {
+          id: `tx-inv-${Date.now()}`,
+          type: "expense",
+          account_id: input.account_id!,
+          to_account_id: null,
+          category_id: null,
+          amount: amt,
+          split_receivable_total: 0,
+          is_debt_settlement: false,
+          is_investment_flow: true,
+          merchant: `Beli Investasi: ${created.name}`,
+          note: "Setoran awal investasi",
+          receipt_path: null,
+          source: "web",
+          occurred_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    }
+    notify(`Investasi "${created.name}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const updateInvestmentMarket: WorkspaceContextValue["updateInvestmentMarket"] = async (
+    input
+  ) => {
+    if (initial.mode === "supabase") {
+      const res = await updateInvestmentMarketAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setInvestments((prev) => prev.map((i) => (i.id === input.id ? res.data : i)));
+      notify("Pengaturan API pasar aset disimpan.");
+      return { ok: true };
+    }
+
+    setInvestments((prev) =>
+      prev.map((i) =>
+        i.id === input.id
+          ? {
+              ...i,
+              ticker: input.ticker?.trim() || null,
+              market_provider: input.market_provider,
+              units: input.units && input.units > 0 ? input.units : null,
+            }
+          : i
+      )
+    );
+    notify("Pengaturan API pasar aset disimpan.");
+    return { ok: true };
+  };
+
+  const recordInvestmentTx: WorkspaceContextValue["recordInvestmentTx"] = async (
+    input
+  ) => {
+    const inv = investments.find((i) => i.id === input.investment_id);
+    if (!inv) return { ok: false, error: "Instrumen tidak ditemukan." };
+    const amt = Math.round(input.amount);
+
+    if (input.action === "sell" && amt > inv.current_value) {
+      return { ok: false, error: "Nominal jual melebihi nilai pasar saat ini." };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await recordInvestmentTxAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setInvestments((prev) => prev.map((i) => (i.id === inv.id ? res.data : i)));
+      if (input.account_id && input.action !== "valuation_update") {
+        setAccounts((prev) =>
+          applyBalanceLocally(
+            prev,
+            input.action === "buy" ? "expense" : "income",
+            input.account_id!,
+            null,
+            amt,
+            1
+          )
+        );
+      }
+      notify("Portofolio investasi diperbarui.");
+      return { ok: true };
+    }
+
+    let nextCost = inv.cost_basis;
+    let nextVal = inv.current_value;
+    if (input.action === "buy") {
+      nextCost += amt;
+      nextVal += amt;
+    } else if (input.action === "sell") {
+      nextVal = Math.max(0, inv.current_value - amt);
+      nextCost =
+        inv.current_value <= 0 || nextVal === 0
+          ? 0
+          : Math.max(0, Math.round(inv.cost_basis * (1 - amt / inv.current_value)));
+    } else {
+      nextVal = amt;
+    }
+
+    setInvestments((prev) =>
+      prev.map((i) =>
+        i.id === inv.id
+          ? { ...i, cost_basis: nextCost, current_value: nextVal }
+          : i
+      )
+    );
+
+    if (input.account_id && input.action !== "valuation_update") {
+      const txType: TransactionType = input.action === "buy" ? "expense" : "income";
+      setAccounts((prev) =>
+        applyBalanceLocally(prev, txType, input.account_id!, null, amt, 1)
+      );
+      setTransactions((prev) => [
+        {
+          id: `tx-inv-${Date.now()}`,
+          type: txType,
+          account_id: input.account_id!,
+          to_account_id: null,
+          category_id: null,
+          amount: amt,
+          split_receivable_total: 0,
+          is_debt_settlement: false,
+          is_investment_flow: true,
+          merchant: `${input.action === "buy" ? "Beli" : "Jual"} Investasi: ${inv.name}`,
+          note: input.note.trim(),
+          receipt_path: null,
+          source: "web",
+          occurred_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    }
+    notify("Portofolio investasi diperbarui.");
+    return { ok: true };
+  };
+
+  const removeInvestment = async (id: string) => {
+    if (initial.mode === "supabase") {
+      const res = await deleteInvestmentAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setInvestments((prev) => prev.filter((i) => i.id !== id));
+    notify("Instrumen investasi dihapus.");
+  };
+
+  const addDebt: WorkspaceContextValue["addDebt"] = async (input) => {
+    const amt = Math.round(input.amount);
+    if (initial.mode === "supabase") {
+      const res = await createDebtAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setDebts((prev) => [res.data, ...prev]);
+      if (input.account_id) {
+        setAccounts((prev) =>
+          applyBalanceLocally(
+            prev,
+            input.direction === "debt" ? "income" : "expense",
+            input.account_id!,
+            null,
+            amt,
+            1
+          )
+        );
+      }
+      notify("Catatan utang/piutang tersimpan.");
+      return { ok: true };
+    }
+
+    const created: Debt = {
+      id: `debt-${Date.now()}`,
+      direction: input.direction,
+      counterparty: input.counterparty.trim(),
+      total_amount: amt,
+      remaining_amount: amt,
+      start_date: input.start_date,
+      due_date: input.due_date || null,
+      status: "open",
+      origin_transaction_id: null,
+      note: input.note.trim(),
+    };
+    setDebts((prev) => [created, ...prev]);
+    if (input.account_id) {
+      const txType: TransactionType =
+        input.direction === "debt" ? "income" : "expense";
+      setAccounts((prev) =>
+        applyBalanceLocally(prev, txType, input.account_id!, null, amt, 1)
+      );
+      setTransactions((prev) => [
+        {
+          id: `tx-debt-${Date.now()}`,
+          type: txType,
+          account_id: input.account_id!,
+          to_account_id: null,
+          category_id: null,
+          amount: amt,
+          split_receivable_total: 0,
+          is_debt_settlement: true,
+          is_investment_flow: false,
+          merchant: created.counterparty,
+          note:
+            input.direction === "debt"
+              ? "Pencairan pinjaman"
+              : "Pemberian piutang",
+          receipt_path: null,
+          source: "web",
+          occurred_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    }
+    notify("Catatan utang/piutang tersimpan.");
+    return { ok: true };
+  };
+
+  const payDebt: WorkspaceContextValue["payDebt"] = async (input) => {
+    const target = debts.find((d) => d.id === input.debt_id);
+    if (!target) return { ok: false, error: "Data tidak ditemukan." };
+    const amt = Math.round(input.amount);
+    if (amt <= 0 || amt > target.remaining_amount) {
+      return { ok: false, error: "Nominal melebihi sisa kewajiban." };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await payDebtAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setDebts((prev) => prev.map((d) => (d.id === target.id ? res.data : d)));
+      setDebtPayments((prev) => [
+        {
+          id: `dp-${Date.now()}`,
+          debt_id: target.id,
+          amount: amt,
+          transaction_id: null,
+          paid_at: new Date().toISOString(),
+          note: input.note.trim(),
+        },
+        ...prev,
+      ]);
+      if (input.create_tx && input.account_id) {
+        setAccounts((prev) =>
+          applyBalanceLocally(
+            prev,
+            target.direction === "debt" ? "expense" : "income",
+            input.account_id!,
+            null,
+            amt,
+            1
+          )
+        );
+      }
+      notify("Pembayaran cicilan/pelunasan dicatat.");
+      return { ok: true };
+    }
+
+    const nextRem = target.remaining_amount - amt;
+    setDebts((prev) =>
+      prev.map((d) =>
+        d.id === target.id
+          ? {
+              ...d,
+              remaining_amount: nextRem,
+              status: nextRem === 0 ? "paid" : "partial",
+            }
+          : d
+      )
+    );
+    setDebtPayments((prev) => [
+      {
+        id: `dp-${Date.now()}`,
+        debt_id: target.id,
+        amount: amt,
+        transaction_id: null,
+        paid_at: new Date().toISOString(),
+        note: input.note.trim(),
+      },
+      ...prev,
+    ]);
+
+    if (input.create_tx && input.account_id) {
+      const txType: TransactionType =
+        target.direction === "debt" ? "expense" : "income";
+      setAccounts((prev) =>
+        applyBalanceLocally(prev, txType, input.account_id!, null, amt, 1)
+      );
+      setTransactions((prev) => [
+        {
+          id: `tx-dp-${Date.now()}`,
+          type: txType,
+          account_id: input.account_id!,
+          to_account_id: null,
+          category_id: null,
+          amount: amt,
+          split_receivable_total: 0,
+          is_debt_settlement: true,
+          is_investment_flow: false,
+          merchant: target.counterparty,
+          note: input.note.trim() || `Pembayaran ${target.counterparty}`,
+          receipt_path: null,
+          source: "web",
+          occurred_at: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    }
+    notify("Pembayaran cicilan/pelunasan dicatat.");
+    return { ok: true };
+  };
+
+  const removeDebt = async (id: string) => {
+    if (debtPayments.some((p) => p.debt_id === id)) {
+      notify("Tidak bisa menghapus item yang sudah memiliki riwayat cicilan.");
+      return;
+    }
+    if (initial.mode === "supabase") {
+      const res = await deleteDebtAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setDebts((prev) => prev.filter((d) => d.id !== id));
+    notify("Data utang/piutang dihapus.");
+  };
+
+  const addRecurringRule: WorkspaceContextValue["addRecurringRule"] = async (
+    input
+  ) => {
+    if (initial.mode === "supabase") {
+      const res = await createRecurringRuleAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setRecurringRules((prev) => [...prev, res.data]);
+      notify(`Jadwal "${res.data.title}" ditambahkan.`);
+      return { ok: true };
+    }
+
+    const created: RecurringRule = {
+      id: `rec-${Date.now()}`,
+      title: input.title.trim(),
+      type: input.type,
+      account_id: input.account_id,
+      to_account_id: input.type === "transfer" ? input.to_account_id : null,
+      category_id: input.type === "transfer" ? null : input.category_id,
+      amount: Math.round(input.amount),
+      frequency: input.frequency,
+      day_of_month: input.frequency === "monthly" ? input.day_of_month : null,
+      next_run_date: input.next_run_date,
+      last_run_date: null,
+      auto_create: input.auto_create,
+      is_active: true,
+    };
+    setRecurringRules((prev) => [...prev, created]);
+    notify(`Jadwal "${created.title}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const toggleRecurringRule = async (
+    id: string,
+    patch: { is_active?: boolean; auto_create?: boolean }
+  ) => {
+    setRecurringRules((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, ...patch } : r))
+    );
+    if (initial.mode === "supabase") {
+      await toggleRecurringRuleAction(id, patch);
+    }
+    notify("Pengaturan jadwal diperbarui.");
+  };
+
+  const executeRecurringNow = async (id: string) => {
+    const rule = recurringRules.find((r) => r.id === id);
+    if (!rule) return;
+    const today = new Date().toISOString().slice(0, 10);
+
+    if (initial.mode === "supabase") {
+      const res = await executeRecurringNowAction(id, today);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+      setRecurringRules((prev) =>
+        prev.map((r) => (r.id === id ? res.data : r))
+      );
+      setAccounts((prev) =>
+        applyBalanceLocally(
+          prev,
+          rule.type,
+          rule.account_id,
+          rule.to_account_id,
+          rule.amount,
+          1
+        )
+      );
+      notify(`"${rule.title}" berhasil dicatat ke Buku Kas!`);
+      return;
+    }
+
+    const nextRun = advanceDate(
+      rule.next_run_date,
+      rule.frequency,
+      rule.day_of_month
+    );
+    setRecurringRules((prev) =>
+      prev.map((r) =>
+        r.id === id ? { ...r, last_run_date: today, next_run_date: nextRun } : r
+      )
+    );
+    const createdTx: Transaction = {
+      id: `tx-rec-${Date.now()}`,
+      type: rule.type,
+      account_id: rule.account_id,
+      to_account_id: rule.to_account_id,
+      category_id: rule.category_id,
+      amount: rule.amount,
+      split_receivable_total: 0,
+      is_debt_settlement: false,
+      is_investment_flow: false,
+      merchant: rule.title,
+      note: "Transaksi berulang",
+      receipt_path: null,
+      source: "recurring",
+      occurred_at: new Date().toISOString(),
+    };
+    setTransactions((prev) => [createdTx, ...prev]);
+    setAccounts((prev) =>
+      applyBalanceLocally(
+        prev,
+        rule.type,
+        rule.account_id,
+        rule.to_account_id,
+        rule.amount,
+        1
+      )
+    );
+    notify(`"${rule.title}" berhasil dicatat ke Buku Kas!`);
+  };
+
+  const removeRecurringRule = async (id: string) => {
+    if (initial.mode === "supabase") {
+      const res = await deleteRecurringRuleAction(id);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setRecurringRules((prev) => prev.filter((r) => r.id !== id));
+    notify("Jadwal berulang dihapus.");
+  };
+
+  // Fase 3 Methods
+  const discardReceiptDraft = async (receiptPath: string) => {
+    if (initial.mode === "supabase" && receiptPath) {
+      await discardReceiptDraftAction(receiptPath);
+    }
+  };
+
+  const openReceiptImage = async (receiptPath: string) => {
+    if (initial.mode === "supabase") {
+      const res = await getReceiptSignedUrlAction(receiptPath);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+      window.open(res.data, "_blank", "noopener,noreferrer");
+      return;
+    }
+    notify("Preview lokal: lampiran struk tersimpan penuh saat terhubung ke Supabase Storage.");
+  };
+
+  const generateTelegramCode = async (): Promise<TelegramLinkCode | null> => {
+    if (initial.mode === "supabase") {
+      const res = await generateTelegramLinkCodeAction();
+      if (!res.ok) {
+        notify(res.error);
+        return null;
+      }
+      notify("Kode 6 digit berhasil dibuat (berlaku 10 menit).");
+      return res.data;
+    }
+
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
+    const expires_at = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    notify("Kode preview dibuat. Klik 'Simulasikan Bot' untuk mencoba status tertaut.");
+    return { code, expires_at };
+  };
+
+  const updateTelegramPrefs = async (prefs: {
+    notify_reminders: boolean;
+    notify_weekly_digest: boolean;
+    notify_monthly_digest: boolean;
+  }) => {
+    setTelegramLink((prev) => (prev ? { ...prev, ...prefs } : prev));
+    if (initial.mode === "supabase") {
+      const res = await updateTelegramPrefsAction(prefs);
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    notify("Preferensi notifikasi Telegram disimpan.");
+  };
+
+  const unlinkTelegram = async () => {
+    if (initial.mode === "supabase") {
+      const res = await unlinkTelegramAction();
+      if (!res.ok) {
+        notify(res.error);
+        return;
+      }
+    }
+    setTelegramLink(null);
+    notify("Tautan akun Telegram diputuskan.");
+  };
+
+  const simulatePreviewTelegramLink = (username: string) => {
+    if (initial.mode !== "preview") return;
+    setTelegramLink({
+      telegram_username: username.replace(/^@/, "") || "rafli_dompetku",
+      notify_reminders: true,
+      notify_weekly_digest: true,
+      notify_monthly_digest: true,
+      linked_at: new Date().toISOString(),
+    });
+    notify("Simulasi Telegram tertaut aktif!");
+  };
+
+  return (
+    <WorkspaceContext.Provider
+      value={{
+        mode: initial.mode,
+        profile,
+        accounts,
+        categories,
+        transactions,
+        budgets,
+        goals,
+        wishlist,
+        investments,
+        debts,
+        debtPayments,
+        recurringRules,
+        telegramLink,
+        dashboardLayout,
+        privacyMode,
+        togglePrivacyMode,
+        formatMoney,
+        toast,
+        notify,
+        addAccount,
+        toggleArchiveAccount,
+        reorderAccounts,
+        addTransaction,
+        discardReceiptDraft,
+        openReceiptImage,
+        generateTelegramCode,
+        updateTelegramPrefs,
+        unlinkTelegram,
+        simulatePreviewTelegramLink,
+        addSplitBill,
+        editTransaction,
+        removeTransaction,
+        addCategory,
+        removeCategory,
+        saveBudget,
+        removeBudget,
+        saveProfile,
+        updateDashboardLayout,
+        resetDashboardLayout,
+        addGoal,
+        contributeGoal,
+        removeGoal,
+        reorderGoals,
+        addWishlistItem,
+        moveWishlistItems,
+        convertWishlistToGoal,
+        purchaseWishlistItem,
+        removeWishlistItem,
+        addInvestment,
+        updateInvestmentMarket,
+        recordInvestmentTx,
+        removeInvestment,
+        addDebt,
+        payDebt,
+        removeDebt,
+        addRecurringRule,
+        toggleRecurringRule,
+        executeRecurringNow,
+        removeRecurringRule,
+      }}
+    >
+      {children}
+    </WorkspaceContext.Provider>
+  );
+}
+
+export function useWorkspace() {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error("useWorkspace harus digunakan di dalam WorkspaceProvider.");
+  }
+  return ctx;
+}

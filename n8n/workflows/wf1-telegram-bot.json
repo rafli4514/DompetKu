@@ -1,0 +1,94 @@
+{
+  "name": "DompetKu WF-1 — Telegram Bot (Link, Quick-Add, Struk & Confirm)",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message", "callback_query"],
+        "additionalFields": {}
+      },
+      "id": "tg-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "jsCode": "const u = $input.first().json;\nif (u.callback_query) {\n  const data = u.callback_query.data || '';\n  return [{ json: { route: data.startsWith('tx_ok:') ? 'confirm_ok' : data.startsWith('tx_no:') ? 'confirm_cancel' : 'recurring_ok', chatId: u.callback_query.message.chat.id, messageId: u.callback_query.message.message_id, callbackData: data } }];\n}\nconst msg = u.message || {};\nconst text = (msg.text || msg.caption || '').trim();\nconst chatId = msg.chat?.id;\nconst username = msg.from?.username || '';\nif (text.startsWith('/start')) return [{ json: { route: 'start', chatId } }];\nif (text.toLowerCase().startsWith('/link ')) return [{ json: { route: 'link', chatId, username, code: text.slice(6).trim() } }];\nif (msg.photo?.length) return [{ json: { route: 'receipt_photo', chatId, fileId: msg.photo[msg.photo.length - 1].file_id, caption: text } }];\nreturn [{ json: { route: 'quick_text', chatId, text } }];"
+      },
+      "id": "router-code",
+      "name": "Classify Telegram Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 320]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            { "conditions": { "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "link", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": true, "outputKey": "link" },
+            { "conditions": { "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "confirm_ok", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": true, "outputKey": "confirm_ok" },
+            { "conditions": { "conditions": [{ "leftValue": "={{ $json.route }}", "rightValue": "quick_text", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": true, "outputKey": "quick_text" }
+          ]
+        }
+      },
+      "id": "switch-route",
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [680, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/rpc/internal_rpc_link_telegram",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { p_code: $json.code, p_chat_id: $json.chatId, p_username: $json.username } }}"
+      },
+      "id": "rpc-link",
+      "name": "Supabase internal_rpc_link_telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 160]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Classify Telegram Update').item.json.chatId }}",
+        "text": "={{ $json.ok ? '✅ Akun DompetKu berhasil tertaut! Sekarang kamu bisa langsung kirim teks transaksi atau foto struk ke chat ini.' : '❌ ' + ($json.error || 'Gagal menautkan kode.') }}",
+        "additionalFields": {}
+      },
+      "id": "reply-link",
+      "name": "Reply Link Result",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1220, 160]
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "Classify Telegram Update", "type": "main", "index": 0 }]]
+    },
+    "Classify Telegram Update": {
+      "main": [[{ "node": "Route Action", "type": "main", "index": 0 }]]
+    },
+    "Route Action": {
+      "main": [
+        [{ "node": "Supabase internal_rpc_link_telegram", "type": "main", "index": 0 }],
+        [],
+        []
+      ]
+    },
+    "Supabase internal_rpc_link_telegram": {
+      "main": [[{ "node": "Reply Link Result", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}
