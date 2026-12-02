@@ -1,77 +1,124 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Show, SignInButton, SignUpButton } from "@clerk/nextjs";
-import { ArrowRight } from "lucide-react";
+import { Show } from "@clerk/nextjs";
 import { ClerkUserAvatar } from "@/components/ClerkUserAvatar";
+import { EmeraldParallaxHero } from "@/components/EmeraldParallaxHero";
 
 export default function HomePage() {
-  return (
-    <main className="eclipse-art-stage relative flex min-h-dvh w-full flex-col justify-end overflow-hidden bg-ink-black">
-      {/* Full-Viewport Unobstructed Banner Artwork */}
-      <Image
-        src="/images/hero-eclipse.jpg"
-        alt="Banner ilustrasi bulan sabit dan awan hijau neon DompetKu"
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-center select-none"
-      />
+  const topBar = (
+    <header className="mx-auto grid w-full max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-4 px-5 pt-5 sm:px-8 sm:pt-7">
+      {/* Left: Minimal Brand Mark */}
+      <Link
+        href="/"
+        aria-label="DompetKu Beranda"
+        className="inline-flex items-center gap-2.5 text-white transition-opacity hover:opacity-90"
+      >
+        <Image
+          src="/logo/wallet-coin-logo-plain.svg"
+          alt="Logo DompetKu"
+          width={32}
+          height={32}
+          className="h-8 w-8 shrink-0 drop-shadow-[0_2px_10px_rgba(4,20,13,0.6)]"
+          priority
+        />
+        <span className="hidden sm:inline font-display text-base font-semibold tracking-tight text-white drop-shadow-[0_2px_10px_rgba(4,20,13,0.6)]">
+          DompetKu
+        </span>
+      </Link>
 
-      {/* Top-Right Profile Control When Signed In */}
-      <header className="relative z-10 mb-auto flex w-full items-center justify-end px-6 pt-6">
-        <Suspense fallback={null}>
-          <Show when="signed-in">
-            <div className="inline-flex items-center gap-3 rounded-[100px] border border-ink-black bg-paper-white px-3 py-1.5">
-              <span className="font-mono-label text-[11px] uppercase tracking-[0.14em] text-ink-black pl-1">
-                AKUN
-              </span>
-              <ClerkUserAvatar />
-            </div>
-          </Show>
-        </Suspense>
-      </header>
+      {/* Center: Clean Minimal Navigation Links */}
+      <nav
+        aria-label="Navigasi halaman utama"
+        className="hidden md:flex items-center justify-center gap-8 font-ui text-sm font-medium text-white/90 drop-shadow-[0_2px_10px_rgba(4,20,13,0.75)]"
+      >
+        <Link href="/" className="transition-colors hover:text-white">
+          Beranda
+        </Link>
+        <Link href="/dashboard" className="transition-colors hover:text-white">
+          Dashboard
+        </Link>
+        <Link href="/transactions" className="transition-colors hover:text-white">
+          Transaksi
+        </Link>
+        <Link href="/budgets" className="transition-colors hover:text-white">
+          Budget
+        </Link>
+      </nav>
+      <div className="md:hidden" />
 
-      {/* Floating Pill CTA Buttons Only (No Container Background) */}
-      <div className="relative z-10 mx-auto flex w-full max-w-md sm:max-w-none flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3 sm:gap-4 px-5 pb-[max(2rem,env(safe-area-inset-bottom,0px))] sm:pb-14">
-        <Suspense
-          fallback={
+      {/* Right: Crisp White Pill CTA */}
+      <Suspense fallback={null}>
+        <Show when="signed-in">
+          <div className="inline-flex items-center gap-2.5">
             <Link
               href="/dashboard"
-              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-paper-white bg-ink-black px-7 py-3 font-ui text-base font-medium uppercase tracking-[0.1em] text-paper-white transition-colors hover:border-ink-black hover:bg-eclipse-green hover:text-ink-black"
+              className="inline-flex items-center rounded-[100px] bg-white px-5 py-2 font-ui text-xs sm:text-sm font-semibold text-[#061810] shadow-[0_4px_16px_rgba(4,20,13,0.28)] transition-colors hover:bg-[#ecfdf5]"
             >
-              DASHBOARD <ArrowRight size={16} strokeWidth={1.25} />
+              Dashboard
             </Link>
-          }
+            <ClerkUserAvatar />
+          </div>
+        </Show>
+        <Show when="signed-out">
+          <Link
+            href="/sign-in"
+            className="inline-flex items-center rounded-[100px] bg-white px-5 py-2 font-ui text-xs sm:text-sm font-semibold text-[#061810] shadow-[0_4px_16px_rgba(4,20,13,0.28)] transition-colors hover:bg-[#ecfdf5]"
+          >
+            Masuk
+          </Link>
+        </Show>
+      </Suspense>
+    </header>
+  );
+
+  const ctaSlot = (
+    <Suspense
+      fallback={
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center justify-center rounded-[100px] bg-white px-7 py-3 font-ui text-sm sm:text-[15px] font-semibold text-[#061810] shadow-[0_8px_24px_rgba(4,20,13,0.3)] transition-transform hover:-translate-y-0.5 hover:bg-[#ecfdf5]"
         >
-          <Show when="signed-out">
-            <SignUpButton>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-[25px] border border-ink-black bg-eclipse-green px-7 py-3 font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black transition-all hover:shadow-[inset_0_0_0_2px_#000000] cursor-pointer"
-              >
-                MULAI SEKARANG
-              </button>
-            </SignUpButton>
-            <SignInButton>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-[25px] border border-ink-black bg-paper-white px-7 py-3 font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black transition-all hover:bg-eclipse-green hover:shadow-[inset_0_0_0_2px_#000000] cursor-pointer"
-              >
-                MASUK
-              </button>
-            </SignInButton>
-          </Show>
-          <Show when="signed-in">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-7 py-3 font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black transition-all hover:shadow-[inset_0_0_0_2px_#000000]"
-            >
-              BUKA DASHBOARD <ArrowRight size={16} strokeWidth={1.25} />
-            </Link>
-          </Show>
-        </Suspense>
-      </div>
+          Buka Dashboard
+        </Link>
+      }
+    >
+      <Show when="signed-out">
+        <Link
+          href="/sign-up"
+          className="inline-flex items-center justify-center rounded-[100px] bg-white px-7 py-3 font-ui text-sm sm:text-[15px] font-semibold text-[#061810] shadow-[0_8px_24px_rgba(4,20,13,0.3)] transition-all hover:-translate-y-0.5 hover:bg-[#ecfdf5]"
+        >
+          Mulai Gratis
+        </Link>
+
+        <Link
+          href="/sign-in"
+          className="inline-flex items-center justify-center rounded-[100px] border border-white/40 bg-white/15 px-7 py-3 font-ui text-sm sm:text-[15px] font-medium text-white backdrop-blur-md transition-colors hover:border-white/65 hover:bg-white/25"
+        >
+          Masuk Akun
+        </Link>
+      </Show>
+      <Show when="signed-in">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center justify-center rounded-[100px] bg-white px-7 py-3 font-ui text-sm sm:text-[15px] font-semibold text-[#061810] shadow-[0_8px_24px_rgba(4,20,13,0.3)] transition-all hover:-translate-y-0.5 hover:bg-[#ecfdf5]"
+        >
+          Buka Dashboard
+        </Link>
+
+        <Link
+          href="/transactions"
+          className="inline-flex items-center justify-center rounded-[100px] border border-white/40 bg-white/15 px-7 py-3 font-ui text-sm sm:text-[15px] font-medium text-white backdrop-blur-md transition-colors hover:border-white/65 hover:bg-white/25"
+        >
+          Catat Transaksi
+        </Link>
+      </Show>
+    </Suspense>
+  );
+
+  return (
+    <main className="min-h-dvh w-full bg-[#061810] text-[#ecfdf5]">
+      <EmeraldParallaxHero topBar={topBar} ctaSlot={ctaSlot} />
     </main>
   );
 }

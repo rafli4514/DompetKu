@@ -5,36 +5,37 @@ import { Monitor, Moon, Palette, Sun } from "lucide-react";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
-export type ThemePalette = "eclipse" | "fresh";
+export type ThemePalette = "emerald" | "fresh" | "eclipse";
 
 const STORAGE_KEY = "color-scheme";
 const CUSTOM_EVENT = "dompetku-theme-change";
 const PALETTE_STORAGE_KEY = "dompetku-palette";
 const PALETTE_CUSTOM_EVENT = "dompetku-palette-change";
+const PALETTE_ORDER: ThemePalette[] = ["emerald", "fresh", "eclipse"];
 
 function readStoredPalette(): ThemePalette {
-  if (typeof window === "undefined") return "eclipse";
+  if (typeof window === "undefined") return "emerald";
   try {
     const val = localStorage.getItem(PALETTE_STORAGE_KEY);
-    if (val === "fresh") return "fresh";
+    if (val === "emerald" || val === "fresh" || val === "eclipse") return val;
   } catch {
     // ignore storage errors
   }
-  return "eclipse";
+  return "emerald";
 }
 
 function syncPaletteAttr(palette: ThemePalette) {
   if (typeof document === "undefined") return;
-  if (palette === "fresh") {
-    document.documentElement.dataset.palette = "fresh";
-  } else {
+  if (palette === "eclipse") {
     delete document.documentElement.dataset.palette;
+  } else {
+    document.documentElement.dataset.palette = palette;
   }
 }
 
 export function applyThemePalette(palette: ThemePalette) {
   try {
-    if (palette === "eclipse") {
+    if (palette === "emerald") {
       localStorage.removeItem(PALETTE_STORAGE_KEY);
     } else {
       localStorage.setItem(PALETTE_STORAGE_KEY, palette);
@@ -50,11 +51,13 @@ export function applyThemePalette(palette: ThemePalette) {
 
 export function toggleThemePalette() {
   const current = readStoredPalette();
-  applyThemePalette(current === "fresh" ? "eclipse" : "fresh");
+  const idx = PALETTE_ORDER.indexOf(current);
+  const next = PALETTE_ORDER[(idx + 1) % PALETTE_ORDER.length];
+  applyThemePalette(next);
 }
 
 export function useThemePalette() {
-  const [palette, setPaletteState] = useState<ThemePalette>("eclipse");
+  const [palette, setPaletteState] = useState<ThemePalette>("emerald");
 
   useEffect(() => {
     const refresh = () => {
@@ -225,10 +228,10 @@ export function ThemeCompactToggle({ iconOnly = false }: { iconOnly?: boolean })
       type="button"
       onClick={toggle}
       title={`Mode ${isDark ? "Gelap" : "Terang"} (${preference === "system" ? "Sistem" : "Manual"})`}
-      className="flex w-full items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.1em] text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer"
+      className="flex w-full items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1.5 font-ui text-xs font-medium text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer"
     >
       {isDark ? <Moon size={13} strokeWidth={1.5} aria-hidden="true" /> : <Sun size={13} strokeWidth={1.5} aria-hidden="true" />}
-      <span>{isDark ? "GELAP" : "TERANG"}</span>
+      <span>{isDark ? "Gelap" : "Terang"}</span>
     </button>
   );
 }
@@ -244,19 +247,19 @@ export function ThemeThreeStateControl() {
   }> = [
     {
       id: "system",
-      label: "SISTEM",
+      label: "Sistem",
       sublabel: `Saat ini ${systemScheme === "dark" ? "Gelap" : "Terang"}`,
       icon: Monitor,
     },
     {
       id: "light",
-      label: "TERANG",
+      label: "Terang",
       sublabel: "Paper White",
       icon: Sun,
     },
     {
       id: "dark",
-      label: "GELAP",
+      label: "Gelap",
       sublabel: "Ink Black",
       icon: Moon,
     },
@@ -282,14 +285,14 @@ export function ThemeThreeStateControl() {
           >
             <div className="flex items-center justify-between gap-1">
               <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
-              <span className="font-mono-label text-[9px] uppercase">
-                {active ? "AKTIF" : "PILIH"}
+              <span className="font-ui text-[11px] font-medium opacity-75">
+                {active ? "Aktif" : "Pilih"}
               </span>
             </div>
-            <p className="mt-2.5 font-ui text-base sm:text-lg font-bold uppercase leading-tight">
+            <p className="mt-2.5 font-ui text-base sm:text-lg font-bold leading-tight">
               {opt.label}
             </p>
-            <p className="mt-0.5 font-mono-label text-[9px] uppercase tracking-[0.08em] truncate">
+            <p className="mt-0.5 font-ui text-xs opacity-75 truncate">
               {opt.sublabel}
             </p>
           </button>
@@ -301,15 +304,21 @@ export function ThemeThreeStateControl() {
 
 export function ThemePaletteCompactToggle({ iconOnly = false }: { iconOnly?: boolean }) {
   const { palette, toggle } = useThemePalette();
-  const isFresh = palette === "fresh";
+
+  const meta =
+    palette === "emerald"
+      ? { label: "Emerald", primary: "#00966B", secondary: "#E06D53" }
+      : palette === "fresh"
+        ? { label: "Fresh Lime", primary: "#8BD646", secondary: "#F5A25D" }
+        : { label: "Eclipse", primary: "#a1fea0", secondary: "#000000" };
 
   if (iconOnly) {
     return (
       <button
         type="button"
         onClick={toggle}
-        title={isFresh ? "Tema: Fresh Lime (klik ganti ke Eclipse)" : "Tema: Eclipse (klik ganti ke Fresh Lime)"}
-        aria-label={isFresh ? "Ganti tema ke Eclipse" : "Ganti tema ke Fresh Lime"}
+        title={`Tema: ${meta.label} (klik untuk ganti tema)`}
+        aria-label={`Tema aktif ${meta.label}, klik untuk ganti tema`}
         className="inline-flex h-9 w-9 items-center justify-center rounded-[25px] border border-ink-black bg-paper-white text-ink-black hover:bg-eclipse-green cursor-pointer transition-colors"
       >
         <Palette size={15} strokeWidth={1.5} aria-hidden="true" />
@@ -321,20 +330,20 @@ export function ThemePaletteCompactToggle({ iconOnly = false }: { iconOnly?: boo
     <button
       type="button"
       onClick={toggle}
-      title="Ganti tema tampilan (Eclipse / Fresh Lime)"
-      className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.08em] text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer"
+      title="Ganti tema tampilan (Emerald / Fresh Lime / Eclipse)"
+      className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-1.5 font-ui text-xs font-medium text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer"
     >
       <span className="inline-flex items-center -space-x-1 shrink-0" aria-hidden="true">
         <span
-          className="h-2.5 w-2.5 rounded-full border border-black/40"
-          style={{ backgroundColor: isFresh ? "#8BD646" : "#a1fea0" }}
+          className="h-2.5 w-2.5 rounded-full border border-black/30"
+          style={{ backgroundColor: meta.primary }}
         />
         <span
-          className="h-2.5 w-2.5 rounded-full border border-black/40"
-          style={{ backgroundColor: isFresh ? "#F5A25D" : "#000000" }}
+          className="h-2.5 w-2.5 rounded-full border border-black/30"
+          style={{ backgroundColor: meta.secondary }}
         />
       </span>
-      <span className="truncate">{isFresh ? "FRESH LIME" : "ECLIPSE"}</span>
+      <span className="truncate">{meta.label}</span>
     </button>
   );
 }
@@ -345,26 +354,34 @@ export function ThemePaletteControl() {
   const themes: Array<{
     id: ThemePalette;
     label: string;
+    badge?: string;
     desc: string;
     swatches: string[];
   }> = [
     {
-      id: "eclipse",
-      label: "ECLIPSE",
-      desc: "Editorial monokrom tegas + aksen neon mint",
-      swatches: ["#ffffff", "#000000", "#a1fea0"],
+      id: "emerald",
+      label: "Emerald",
+      badge: "Utama",
+      desc: "Fintech modern: emerald #00966B, kartu putih bersih & aksen coral",
+      swatches: ["#f4f7f6", "#ffffff", "#00966b", "#e06d53"],
     },
     {
       id: "fresh",
-      label: "FRESH LIME",
+      label: "Fresh Lime",
       desc: "Clean fintech: kanvas abu lembut, kartu putih, lime & apricot",
       swatches: ["#f3f5f7", "#ffffff", "#8bd646", "#f5a25d"],
+    },
+    {
+      id: "eclipse",
+      label: "Eclipse",
+      desc: "Editorial monokrom tegas + aksen neon mint",
+      swatches: ["#ffffff", "#000000", "#a1fea0"],
     },
   ];
 
   return (
     <div
-      className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+      className="grid grid-cols-1 sm:grid-cols-3 gap-3"
       role="radiogroup"
       aria-label="Pilih tema tampilan"
     >
@@ -380,7 +397,7 @@ export function ThemePaletteControl() {
             className={`rounded-[25px] border border-ink-black p-4 text-left transition-colors cursor-pointer ${
               active
                 ? "bg-eclipse-green text-ink-black"
-                : "bg-paper-white text-ink-black hover:bg-eclipse-green/25"
+                : "bg-paper-white text-ink-black hover:bg-eclipse-green/20"
             }`}
           >
             <div className="flex items-center justify-between gap-2">
@@ -388,20 +405,20 @@ export function ThemePaletteControl() {
                 {item.swatches.map((hex) => (
                   <span
                     key={hex}
-                    className="h-4 w-4 rounded-full border border-black/30"
+                    className="h-4 w-4 rounded-full border border-black/25"
                     style={{ backgroundColor: hex }}
                   />
                 ))}
               </div>
-              <span className="font-mono-label text-[9px] uppercase tracking-[0.12em]">
-                {active ? "AKTIF" : "PILIH"}
+              <span className="font-ui text-[11px] font-medium opacity-75">
+                {active ? "Aktif" : item.badge ?? "Pilih"}
               </span>
             </div>
 
-            <p className="mt-3 font-ui text-lg font-bold uppercase leading-tight">
+            <p className="mt-3 font-ui text-lg font-bold leading-tight">
               {item.label}
             </p>
-            <p className="mt-0.5 font-mono-label text-[10px] leading-snug opacity-80">
+            <p className="mt-0.5 font-ui text-xs leading-snug opacity-80">
               {item.desc}
             </p>
           </button>

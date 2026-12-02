@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="231" y1="127.783" x2="231" y2="245" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#006b4c"/>
+      <stop offset="1" stop-color="#00523a"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="176" y1="76" x2="328" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe082"/>
+      <stop offset="0.48" stop-color="#ffcf50"/>
+      <stop offset="1" stop-color="#e8a917"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="193" y1="93" x2="311" y2="211" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#df9e12"/>
+      <stop offset="0.55" stop-color="#f6c138"/>
+      <stop offset="1" stop-color="#ffe494"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="199" y1="99" x2="305" y2="205" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd766"/>
+      <stop offset="0.55" stop-color="#ffcf50"/>
+      <stop offset="1" stop-color="#f4b928"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="219" y1="119" x2="285" y2="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fffdf5"/>
+      <stop offset="1" stop-color="#ffeba8"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="73.532" y1="183.237" x2="418.468" y2="424.763" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00a878"/>
+      <stop offset="0.45" stop-color="#00966b"/>
+      <stop offset="1" stop-color="#007d58"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="315.086" y1="274.448" x2="430.914" y2="355.552" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00855e"/>
+      <stop offset="1" stop-color="#006e4e"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-8" x1="337" y1="299" x2="369" y2="331" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffe28a"/>
+      <stop offset="0.5" stop-color="#ffcf50"/>
+      <stop offset="1" stop-color="#e8a817"/>
+    </linearGradient>
+  </defs>
+  <title>Fintech Wallet Logo</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M36 6 L476 6 C492.569 6 506 19.431 506 36 L506 476 C506 492.569 492.569 506 476 506 L36 506 C19.431 506 6 492.569 6 476 L6 36 C6 19.431 19.431 6 36 6 Z" fill="#131413" stroke="#ffffff" stroke-miterlimit="10"/>
+    <path id="Wallet_Back_Flap" data-name="Wallet Back Flap" d="M80 245 L80 186 C80 164 95 151 117 149 L352 128 C370 126 382 138 382 156 L382 226 Z" fill="url(#linear-gradient-1)"/>
+    <path id="Wallet_Inner_Cavity" data-name="Wallet Inner Cavity" d="M92 192 C92 181 101 173 112 173 L368 173 C376 173 382 179 382 187 L382 214 L92 214 Z" fill="#004732"/>
+    <circle id="Coin_Outer_Disc" data-name="Coin Outer Disc" cx="252" cy="152" r="76" fill="url(#linear-gradient-2)"/>
+    <circle id="Coin_Recessed_Ring" data-name="Coin Recessed Ring" cx="252" cy="152" r="59" fill="url(#linear-gradient-3)"/>
+    <circle id="Coin_Inner_Face" data-name="Coin Inner Face" cx="252" cy="152" r="53" fill="url(#linear-gradient-4)"/>
+    <path id="Coin_Center_Spark_Shadow" data-name="Coin Center Spark Shadow" d="M252 122 C254 142 265 153 285 155 C265 157 254 168 252 188 C250 168 239 157 219 155 C239 153 250 142 252 122 Z" fill="#d48e08" opacity="0.35"/>
+    <path id="Coin_Center_Spark" data-name="Coin Center Spark" d="M252 119 C254 139 265 150 285 152 C265 154 254 165 252 185 C250 165 239 154 219 152 C239 150 250 139 252 119 Z" fill="url(#linear-gradient-5)"/>
+    <path id="Coin_Rim_Gleam" data-name="Coin Rim Gleam" d="M189 129.1 C196.493 108.54 213.555 92.934 234.7 87.3" fill="none" stroke="#fff9e0" stroke-width="4" stroke-linecap="round" stroke-miterlimit="10" opacity="0.6"/>
+    <path id="Wallet_Front_Body" data-name="Wallet Front Body" d="M80 174 C80 189 93 196 112 196 L372 196 C394 196 412 214 412 236 L412 394 C412 416 394 434 372 434 L120 434 C98 434 80 416 80 394 Z" fill="url(#linear-gradient-6)"/>
+    <line id="Wallet_Top_Lip_Highlight" data-name="Wallet Top Lip Highlight" x1="108" y1="198.5" x2="370" y2="198.5" fill="none" stroke="#3cd4a6" stroke-width="2.5" stroke-linecap="round" stroke-miterlimit="10" opacity="0.42"/>
+    <path id="Wallet_Clasp_Shadow" data-name="Wallet Clasp Shadow" d="M353 284 L412 284 L412 362 L353 362 C331.5 362 314 344.5 314 323 C314 301.5 331.5 284 353 284 Z" fill="#00573d" opacity="0.45"/>
+    <path id="Wallet_Clasp_Body" data-name="Wallet Clasp Body" d="M353 276 L412 276 C423 276 432 285 432 296 L432 334 C432 345 423 354 412 354 L353 354 C331.5 354 314 336.5 314 315 C314 293.5 331.5 276 353 276 Z" fill="url(#linear-gradient-7)"/>
+    <path id="Wallet_Clasp_Highlight" data-name="Wallet Clasp Highlight" d="M332 282.5 C338 279.5 345 278 353 278 L410 278" fill="none" stroke="#38cca0" stroke-width="2" stroke-linecap="round" stroke-miterlimit="10" opacity="0.32"/>
+    <circle id="Clasp_Button_Socket" data-name="Clasp Button Socket" cx="353" cy="315" r="19" fill="#004d36" opacity="0.55"/>
+    <circle id="Clasp_Gold_Button" data-name="Clasp Gold Button" cx="353" cy="315" r="16" fill="url(#linear-gradient-8)"/>
+  </g>
+</svg>

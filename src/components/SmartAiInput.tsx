@@ -62,7 +62,13 @@ async function compressReceiptImage(file: File): Promise<File> {
   });
 }
 
-export function SmartAiInput({ compact = false }: { compact?: boolean }) {
+export function SmartAiInput({
+  compact = false,
+  onSaved,
+}: {
+  compact?: boolean;
+  onSaved?: () => void;
+}) {
   const {
     accounts,
     categories,
@@ -237,6 +243,7 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
     setReceiptPath(null);
     setPreviewThumb(null);
     setQuickText("");
+    onSaved?.();
   };
 
   const matchingCats = useMemo(() => {
@@ -286,18 +293,18 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
             type="button"
             disabled={loading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-mono-label text-[11px] uppercase tracking-[0.12em] text-ink-black hover:bg-ink-black hover:text-paper-white transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-xs font-medium text-ink-black hover:bg-ink-black hover:text-paper-white transition-colors cursor-pointer disabled:opacity-60"
           >
-            <Camera size={15} strokeWidth={1.5} aria-hidden="true" /> STRUK
+            <Camera size={15} strokeWidth={1.5} aria-hidden="true" /> Struk
           </button>
 
           <button
             type="submit"
             disabled={loading || !quickText.trim()}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
           >
             <Wand2 size={15} strokeWidth={1.5} aria-hidden="true" />
-            {loading ? "PROSES..." : "CATAT AI"}
+            {loading ? "Memproses..." : "Catat AI"}
           </button>
         </div>
       </form>
@@ -315,17 +322,17 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
       {draft && (
         <div className="rounded-[25px] border-2 border-ink-black bg-eclipse-green p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-[25px] border border-ink-black bg-paper-white px-3 py-0.5 font-mono-label text-[10px] uppercase tracking-[0.14em]">
+            <span className="rounded-[25px] border border-ink-black bg-paper-white px-3 py-0.5 font-ui text-xs font-medium">
               {draft.provider === "n8n_gemini"
-                ? `DIEKSTRAK GEMINI VIA N8N (${Math.round(draft.confidence * 100)}%)`
-                : "DRAFT PARSER LOKAL — PERIKSA SEBELUM SIMPAN"}
+                ? `Diekstrak Gemini via n8n (${Math.round(draft.confidence * 100)}%)`
+                : "Draft parser lokal — periksa sebelum simpan"}
             </span>
             <button
               type="button"
               onClick={() => void handleCancelDraft()}
-              className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1 font-mono-label text-[10px] uppercase cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1 font-ui text-xs font-medium cursor-pointer"
             >
-              <X size={12} strokeWidth={1.75} /> BATAL
+              <X size={12} strokeWidth={1.75} /> Batal
             </button>
           </div>
 
@@ -347,8 +354,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
               } grid grid-cols-1 gap-3 sm:grid-cols-3`}
             >
               <div>
-                <label className="block font-mono-label text-[10px] uppercase">
-                  JENIS
+                <label className="block font-ui text-xs font-medium opacity-80">
+                  Jenis
                 </label>
                 <select
                   value={draft.type}
@@ -395,8 +402,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
               </div>
 
               <div>
-                <label className="block font-mono-label text-[10px] uppercase">
-                  NOMINAL (IDR)
+                <label className="block font-ui text-xs font-medium opacity-80">
+                  Nominal (IDR)
                 </label>
                 <RupiahInput
                   required
@@ -410,8 +417,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
               </div>
 
               <div>
-                <label className="block font-mono-label text-[10px] uppercase">
-                  MERCHANT / JUDUL
+                <label className="block font-ui text-xs font-medium opacity-80">
+                  Merchant / Judul
                 </label>
                 <input
                   type="text"
@@ -424,8 +431,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
               </div>
 
               <div>
-                <label className="block font-mono-label text-[10px] uppercase">
-                  AKUN
+                <label className="block font-ui text-xs font-medium opacity-80">
+                  Akun
                 </label>
                 <select
                   value={draft.account_id ?? ""}
@@ -456,8 +463,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
 
               {draft.type === "transfer" ? (
                 <div>
-                  <label className="block font-mono-label text-[10px] uppercase">
-                    AKUN TUJUAN
+                  <label className="block font-ui text-xs font-medium opacity-80">
+                    Akun Tujuan
                   </label>
                   <select
                     value={draft.to_account_id ?? ""}
@@ -477,8 +484,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
                 </div>
               ) : (
                 <div>
-                  <label className="block font-mono-label text-[10px] uppercase">
-                    KATEGORI
+                  <label className="block font-ui text-xs font-medium opacity-80">
+                    Kategori
                   </label>
                   <select
                     value={draft.category_id ?? ""}
@@ -497,8 +504,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
               )}
 
               <div>
-                <label className="block font-mono-label text-[10px] uppercase">
-                  TANGGAL
+                <label className="block font-ui text-xs font-medium opacity-80">
+                  Tanggal
                 </label>
                 <input
                   type="date"
@@ -514,8 +521,8 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
 
           {draft.items.length > 0 && (
             <div className="rounded-[25px] border border-ink-black bg-paper-white p-3.5">
-              <p className="font-mono-label text-[10px] uppercase">
-                ITEM TERDETEKSI DARI STRUK
+              <p className="font-ui text-xs font-semibold opacity-75">
+                Item terdeteksi dari struk
               </p>
               <ul className="mt-1.5 space-y-1 font-ui text-sm">
                 {draft.items.map((it, idx) => (
@@ -532,18 +539,18 @@ export function SmartAiInput({ compact = false }: { compact?: boolean }) {
             <button
               type="button"
               onClick={() => void handleCancelDraft()}
-              className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2 font-ui text-base uppercase cursor-pointer"
+              className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2 font-ui text-sm font-medium cursor-pointer"
             >
-              ✕ BATAL
+              Batal
             </button>
             <button
               type="button"
               disabled={savingDraft}
               onClick={() => void handleConfirmSave()}
-              className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-ink-black text-paper-white px-7 py-2.5 font-ui text-base font-medium uppercase tracking-[0.1em] hover:bg-paper-white hover:text-ink-black transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-ink-black text-paper-white px-7 py-2.5 font-ui text-sm font-semibold hover:bg-paper-white hover:text-ink-black transition-colors cursor-pointer disabled:opacity-60"
             >
               <Check size={16} strokeWidth={1.75} />
-              {savingDraft ? "MENYIMPAN..." : `KONFIRMASI & SIMPAN (${formatMoney(draft.amount)})`}
+              {savingDraft ? "Menyimpan..." : `Konfirmasi & Simpan (${formatMoney(draft.amount)})`}
             </button>
           </div>
         </div>

@@ -1,38 +1,26 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { SignIn } from "@clerk/nextjs";
-import { ArrowLeft } from "lucide-react";
+import { AuthPageShell, AuthSkeleton } from "@/components/AuthPageShell";
+import { DOMPETKU_CLERK_APPEARANCE } from "@/lib/clerk-appearance";
 
 export const metadata: Metadata = {
   title: "Masuk — DompetKu",
-  description: "Masuk ke akun DompetKu kamu dengan Clerk.",
+  description: "Masuk ke akun DompetKu kamu.",
 };
 
 export default function SignInPage() {
   return (
-    <main className="min-h-dvh flex flex-col items-center justify-center bg-paper-white text-ink-black px-5 py-10">
-      <div className="mb-6 w-full max-w-md flex items-center justify-between">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black px-4 py-2 font-ui text-sm font-medium uppercase tracking-[0.12em] text-ink-black transition-colors hover:bg-eclipse-green"
-        >
-          <ArrowLeft size={16} strokeWidth={1.25} /> BERANDA
-        </Link>
-        <span className="font-mono-label text-[11px] uppercase tracking-[0.18em] text-ink-black">
-          DOMPETKU // AUTH
-        </span>
-      </div>
-
-      <Suspense
-        fallback={
-          <div className="rounded-[25px] border border-ink-black bg-paper-white px-8 py-6 font-mono-label text-xs uppercase tracking-[0.2em]">
-            MEMUAT HALAMAN MASUK...
-          </div>
-        }
-      >
-        <SignIn />
+    <AuthPageShell>
+      <Suspense fallback={<AuthSkeleton />}>
+        <SignIn
+          path="/sign-in"
+          routing="path"
+          signUpUrl="/sign-up"
+          fallbackRedirectUrl="/dashboard"
+          appearance={DOMPETKU_CLERK_APPEARANCE}
+        />
       </Suspense>
-    </main>
+    </AuthPageShell>
   );
 }

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -20,6 +21,7 @@ import {
   createInvestmentAction,
   createRecurringRuleAction,
   createWishlistAction,
+  deleteAccountAction,
   deleteBudgetAction,
   deleteCategoryAction,
   deleteDebtAction,
@@ -27,6 +29,7 @@ import {
   deleteInvestmentAction,
   deleteRecurringRuleAction,
   deleteTransactionAction,
+  deleteUserAccountAction,
   deleteWishlistAction,
   discardReceiptDraftAction,
   executeRecurringNowAction,
@@ -162,7 +165,6 @@ interface WorkspaceContextValue {
   privacyMode: boolean;
   togglePrivacyMode: () => void;
   formatMoney: (amount: number) => string;
-  toast: string | null;
   notify: (msg: string) => void;
 
   // Fase 1 Mutations
@@ -176,6 +178,10 @@ interface WorkspaceContextValue {
     is_emergency_fund: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
   toggleArchiveAccount: (id: string, archived: boolean) => Promise<void>;
+  removeAccount: (
+    id: string,
+    force?: boolean
+  ) => Promise<{ ok: boolean; error?: string }>;
   reorderAccounts: (orderedIds: string[]) => Promise<void>;
 
   addTransaction: (input: {
@@ -236,6 +242,7 @@ interface WorkspaceContextValue {
   }) => Promise<void>;
   removeBudget: (id: string) => Promise<void>;
   saveProfile: (input: Partial<UserProfile>) => Promise<{ ok: boolean; error?: string }>;
+  deleteUserAccount: (confirmText: string) => Promise<{ ok: boolean; error?: string }>;
   updateDashboardLayout: (next: DashboardLayoutData) => void;
   resetDashboardLayout: () => void;
 
@@ -338,6 +345,7 @@ interface WorkspaceContextValue {
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+const WorkspaceToastContext = createContext<string | null>(null);
 
 export function WorkspaceProvider({
   initial,
@@ -388,7 +396,14 @@ export function WorkspaceProvider({
           const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw) as Partial<WorkspaceSnapshot>;
-            if (parsed.profile) setProfile(parsed.profile);
+            if (parsed.profile) {
+              const savedProfile = parsed.profile;
+              setProfile((prev) => ({
+                ...prev,
+                ...savedProfile,
+                username: savedProfile.username || prev.username,
+              }));
+            }
             if (Array.isArray(parsed.accounts)) setAccounts(parsed.accounts);
             if (Array.isArray(parsed.categories)) setCategories(parsed.categories);
             if (Array.isArray(parsed.transactions)) setTransactions(parsed.transactions);
@@ -508,6 +523,88 @@ export function WorkspaceProvider({
       if (!res.ok) notify(res.error);
     }
     notify(archived ? "Akun diarsipkan." : "Akun diaktifkan kembali.");
+  };
+
+  const removeAccount: WorkspaceContextValue["removeAccount"] = async (
+    id,
+    force = false
+  ) => {
+    const targetAcc = accounts.find((a) => a.id === id);
+    if (!targetAcc) return { ok: false, error: "Akun tidak ditemukan." };
+
+    const relatedTxs = transactions.filter(
+      (t) => t.account_id === id || t.to_account_id === id
+    );
+    const relatedRules = recurringRules.filter(
+      (r) => r.account_id === id || r.to_account_id === id
+    );
+
+    if (initial.mode === "supabase") {
+      const res = await deleteAccountAction(id, force);
+      if (!res.ok) return { ok: false, error: res.error };
+    } else if ((relatedTxs.length > 0 || relatedRules.length > 0) && !force) {
+      return {
+        ok: false,
+        error: `Akun ini masih dipakai oleh ${relatedTxs.length} transaksi dan ${relatedRules.length} aturan rutin.`,
+      };
+    }
+
+    setAccounts((prev) => {
+      let next = prev;
+      for (const tx of relatedTxs) {
+        if (tx.type === "transfer") {
+          next = applyBalanceLocally(
+            next,
+            tx.type,
+            tx.account_id,
+            tx.to_account_id,
+            tx.amount,
+            -1
+          );
+        }
+      }
+      return next.filter((a) => a.id !== id);
+    });
+    if (relatedTxs.length > 0) {
+      const removedIds = new Set(relatedTxs.map((t) => t.id));
+      setTransactions((prev) => prev.filter((t) => !removedIds.has(t.id)));
+    }
+    if (relatedRules.length > 0) {
+      const removedRuleIds = new Set(relatedRules.map((r) => r.id));
+      setRecurringRules((prev) => prev.filter((r) => !removedRuleIds.has(r.id)));
+    }
+    setGoals((prev) =>
+      prev.map((g) => (g.linked_account_id === id ? { ...g, linked_account_id: null } : g))
+    );
+
+    notify(`Akun "${targetAcc.name}" dihapus permanen.`);
+    return { ok: true };
+  };
+
+  const deleteUserAccount: WorkspaceContextValue["deleteUserAccount"] = async (
+    confirmText
+  ) => {
+    const expected = (profile.username ?? "").trim().toLowerCase() || "hapus";
+    if (confirmText.trim().toLowerCase() !== expected) {
+      return {
+        ok: false,
+        error: `Konfirmasi tidak cocok. Ketik "${expected}" untuk melanjutkan.`,
+      };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await deleteUserAccountAction(confirmText);
+      if (!res.ok) return { ok: false, error: res.error };
+    }
+
+    try {
+      localStorage.removeItem(PREVIEW_STORAGE_KEY);
+      localStorage.removeItem(PRIVACY_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+
+    return { ok: true };
   };
 
   const reorderAccounts = async (orderedIds: string[]) => {
@@ -1719,71 +1816,241 @@ export function WorkspaceProvider({
     notify("Simulasi Telegram tertaut aktif!");
   };
 
+  // Keep latest action closures in a ref updated post-commit so stable wrapper callbacks
+  // never force WorkspaceContext consumers to re-render when unrelated state ticks.
+  const actionsRef = useRef({
+    addAccount,
+    toggleArchiveAccount,
+    removeAccount,
+    reorderAccounts,
+    addTransaction,
+    discardReceiptDraft,
+    openReceiptImage,
+    generateTelegramCode,
+    updateTelegramPrefs,
+    unlinkTelegram,
+    simulatePreviewTelegramLink,
+    addSplitBill,
+    editTransaction,
+    removeTransaction,
+    addCategory,
+    removeCategory,
+    saveBudget,
+    removeBudget,
+    saveProfile,
+    deleteUserAccount,
+    updateDashboardLayout,
+    resetDashboardLayout,
+    addGoal,
+    contributeGoal,
+    removeGoal,
+    reorderGoals,
+    addWishlistItem,
+    moveWishlistItems,
+    convertWishlistToGoal,
+    purchaseWishlistItem,
+    removeWishlistItem,
+    addInvestment,
+    updateInvestmentMarket,
+    recordInvestmentTx,
+    removeInvestment,
+    addDebt,
+    payDebt,
+    removeDebt,
+    addRecurringRule,
+    toggleRecurringRule,
+    executeRecurringNow,
+    removeRecurringRule,
+  });
+
+  useEffect(() => {
+    actionsRef.current = {
+      addAccount,
+      toggleArchiveAccount,
+      removeAccount,
+      reorderAccounts,
+      addTransaction,
+      discardReceiptDraft,
+      openReceiptImage,
+      generateTelegramCode,
+      updateTelegramPrefs,
+      unlinkTelegram,
+      simulatePreviewTelegramLink,
+      addSplitBill,
+      editTransaction,
+      removeTransaction,
+      addCategory,
+      removeCategory,
+      saveBudget,
+      removeBudget,
+      saveProfile,
+      deleteUserAccount,
+      updateDashboardLayout,
+      resetDashboardLayout,
+      addGoal,
+      contributeGoal,
+      removeGoal,
+      reorderGoals,
+      addWishlistItem,
+      moveWishlistItems,
+      convertWishlistToGoal,
+      purchaseWishlistItem,
+      removeWishlistItem,
+      addInvestment,
+      updateInvestmentMarket,
+      recordInvestmentTx,
+      removeInvestment,
+      addDebt,
+      payDebt,
+      removeDebt,
+      addRecurringRule,
+      toggleRecurringRule,
+      executeRecurringNow,
+      removeRecurringRule,
+    };
+  });
+
+  const stableActions = useMemo(
+    () => ({
+      addAccount: (...args: Parameters<typeof addAccount>) =>
+        actionsRef.current.addAccount(...args),
+      toggleArchiveAccount: (...args: Parameters<typeof toggleArchiveAccount>) =>
+        actionsRef.current.toggleArchiveAccount(...args),
+      removeAccount: (...args: Parameters<typeof removeAccount>) =>
+        actionsRef.current.removeAccount(...args),
+      reorderAccounts: (...args: Parameters<typeof reorderAccounts>) =>
+        actionsRef.current.reorderAccounts(...args),
+      addTransaction: (...args: Parameters<typeof addTransaction>) =>
+        actionsRef.current.addTransaction(...args),
+      discardReceiptDraft: (...args: Parameters<typeof discardReceiptDraft>) =>
+        actionsRef.current.discardReceiptDraft(...args),
+      openReceiptImage: (...args: Parameters<typeof openReceiptImage>) =>
+        actionsRef.current.openReceiptImage(...args),
+      generateTelegramCode: (...args: Parameters<typeof generateTelegramCode>) =>
+        actionsRef.current.generateTelegramCode(...args),
+      updateTelegramPrefs: (...args: Parameters<typeof updateTelegramPrefs>) =>
+        actionsRef.current.updateTelegramPrefs(...args),
+      unlinkTelegram: (...args: Parameters<typeof unlinkTelegram>) =>
+        actionsRef.current.unlinkTelegram(...args),
+      simulatePreviewTelegramLink: (
+        ...args: Parameters<typeof simulatePreviewTelegramLink>
+      ) => actionsRef.current.simulatePreviewTelegramLink(...args),
+      addSplitBill: (...args: Parameters<typeof addSplitBill>) =>
+        actionsRef.current.addSplitBill(...args),
+      editTransaction: (...args: Parameters<typeof editTransaction>) =>
+        actionsRef.current.editTransaction(...args),
+      removeTransaction: (...args: Parameters<typeof removeTransaction>) =>
+        actionsRef.current.removeTransaction(...args),
+      addCategory: (...args: Parameters<typeof addCategory>) =>
+        actionsRef.current.addCategory(...args),
+      removeCategory: (...args: Parameters<typeof removeCategory>) =>
+        actionsRef.current.removeCategory(...args),
+      saveBudget: (...args: Parameters<typeof saveBudget>) =>
+        actionsRef.current.saveBudget(...args),
+      removeBudget: (...args: Parameters<typeof removeBudget>) =>
+        actionsRef.current.removeBudget(...args),
+      saveProfile: (...args: Parameters<typeof saveProfile>) =>
+        actionsRef.current.saveProfile(...args),
+      deleteUserAccount: (...args: Parameters<typeof deleteUserAccount>) =>
+        actionsRef.current.deleteUserAccount(...args),
+      updateDashboardLayout: (...args: Parameters<typeof updateDashboardLayout>) =>
+        actionsRef.current.updateDashboardLayout(...args),
+      resetDashboardLayout: (...args: Parameters<typeof resetDashboardLayout>) =>
+        actionsRef.current.resetDashboardLayout(...args),
+      addGoal: (...args: Parameters<typeof addGoal>) =>
+        actionsRef.current.addGoal(...args),
+      contributeGoal: (...args: Parameters<typeof contributeGoal>) =>
+        actionsRef.current.contributeGoal(...args),
+      removeGoal: (...args: Parameters<typeof removeGoal>) =>
+        actionsRef.current.removeGoal(...args),
+      reorderGoals: (...args: Parameters<typeof reorderGoals>) =>
+        actionsRef.current.reorderGoals(...args),
+      addWishlistItem: (...args: Parameters<typeof addWishlistItem>) =>
+        actionsRef.current.addWishlistItem(...args),
+      moveWishlistItems: (...args: Parameters<typeof moveWishlistItems>) =>
+        actionsRef.current.moveWishlistItems(...args),
+      convertWishlistToGoal: (...args: Parameters<typeof convertWishlistToGoal>) =>
+        actionsRef.current.convertWishlistToGoal(...args),
+      purchaseWishlistItem: (...args: Parameters<typeof purchaseWishlistItem>) =>
+        actionsRef.current.purchaseWishlistItem(...args),
+      removeWishlistItem: (...args: Parameters<typeof removeWishlistItem>) =>
+        actionsRef.current.removeWishlistItem(...args),
+      addInvestment: (...args: Parameters<typeof addInvestment>) =>
+        actionsRef.current.addInvestment(...args),
+      updateInvestmentMarket: (...args: Parameters<typeof updateInvestmentMarket>) =>
+        actionsRef.current.updateInvestmentMarket(...args),
+      recordInvestmentTx: (...args: Parameters<typeof recordInvestmentTx>) =>
+        actionsRef.current.recordInvestmentTx(...args),
+      removeInvestment: (...args: Parameters<typeof removeInvestment>) =>
+        actionsRef.current.removeInvestment(...args),
+      addDebt: (...args: Parameters<typeof addDebt>) =>
+        actionsRef.current.addDebt(...args),
+      payDebt: (...args: Parameters<typeof payDebt>) =>
+        actionsRef.current.payDebt(...args),
+      removeDebt: (...args: Parameters<typeof removeDebt>) =>
+        actionsRef.current.removeDebt(...args),
+      addRecurringRule: (...args: Parameters<typeof addRecurringRule>) =>
+        actionsRef.current.addRecurringRule(...args),
+      toggleRecurringRule: (...args: Parameters<typeof toggleRecurringRule>) =>
+        actionsRef.current.toggleRecurringRule(...args),
+      executeRecurringNow: (...args: Parameters<typeof executeRecurringNow>) =>
+        actionsRef.current.executeRecurringNow(...args),
+      removeRecurringRule: (...args: Parameters<typeof removeRecurringRule>) =>
+        actionsRef.current.removeRecurringRule(...args),
+    }),
+    []
+  );
+
+  const contextValue = useMemo<WorkspaceContextValue>(
+    () => ({
+      mode: initial.mode,
+      profile,
+      accounts,
+      categories,
+      transactions,
+      budgets,
+      goals,
+      wishlist,
+      investments,
+      debts,
+      debtPayments,
+      recurringRules,
+      telegramLink,
+      dashboardLayout,
+      privacyMode,
+      togglePrivacyMode,
+      formatMoney,
+      notify,
+      ...stableActions,
+    }),
+    [
+      initial.mode,
+      profile,
+      accounts,
+      categories,
+      transactions,
+      budgets,
+      goals,
+      wishlist,
+      investments,
+      debts,
+      debtPayments,
+      recurringRules,
+      telegramLink,
+      dashboardLayout,
+      privacyMode,
+      togglePrivacyMode,
+      formatMoney,
+      notify,
+      stableActions,
+    ]
+  );
+
   return (
-    <WorkspaceContext.Provider
-      value={{
-        mode: initial.mode,
-        profile,
-        accounts,
-        categories,
-        transactions,
-        budgets,
-        goals,
-        wishlist,
-        investments,
-        debts,
-        debtPayments,
-        recurringRules,
-        telegramLink,
-        dashboardLayout,
-        privacyMode,
-        togglePrivacyMode,
-        formatMoney,
-        toast,
-        notify,
-        addAccount,
-        toggleArchiveAccount,
-        reorderAccounts,
-        addTransaction,
-        discardReceiptDraft,
-        openReceiptImage,
-        generateTelegramCode,
-        updateTelegramPrefs,
-        unlinkTelegram,
-        simulatePreviewTelegramLink,
-        addSplitBill,
-        editTransaction,
-        removeTransaction,
-        addCategory,
-        removeCategory,
-        saveBudget,
-        removeBudget,
-        saveProfile,
-        updateDashboardLayout,
-        resetDashboardLayout,
-        addGoal,
-        contributeGoal,
-        removeGoal,
-        reorderGoals,
-        addWishlistItem,
-        moveWishlistItems,
-        convertWishlistToGoal,
-        purchaseWishlistItem,
-        removeWishlistItem,
-        addInvestment,
-        updateInvestmentMarket,
-        recordInvestmentTx,
-        removeInvestment,
-        addDebt,
-        payDebt,
-        removeDebt,
-        addRecurringRule,
-        toggleRecurringRule,
-        executeRecurringNow,
-        removeRecurringRule,
-      }}
-    >
-      {children}
+    <WorkspaceContext.Provider value={contextValue}>
+      <WorkspaceToastContext.Provider value={toast}>
+        {children}
+      </WorkspaceToastContext.Provider>
     </WorkspaceContext.Provider>
   );
 }
@@ -1794,4 +2061,8 @@ export function useWorkspace() {
     throw new Error("useWorkspace harus digunakan di dalam WorkspaceProvider.");
   }
   return ctx;
+}
+
+export function useWorkspaceToast() {
+  return useContext(WorkspaceToastContext);
 }

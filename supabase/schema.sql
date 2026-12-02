@@ -28,6 +28,10 @@ $$;
 
 create table if not exists public.profiles (
   id text primary key default public.clerk_user_id(),
+  username varchar(20) not null unique check (
+    char_length(username) between 3 and 20
+    and username ~ '^[a-z0-9_]+$'
+  ),
   full_name text not null default '',
   currency text not null default 'IDR',
   timezone text not null default 'Asia/Jakarta',
@@ -43,6 +47,28 @@ create table if not exists public.profiles (
     target_needs_pct + target_wants_pct + target_savings_pct = 100
   )
 );
+
+-- Idempotent upgrade for existing databases that already had public.profiles without username
+alter table public.profiles add column if not exists username varchar(20);
+update public.profiles
+set username = left(
+  'u_' || regexp_replace(lower(id), '[^a-z0-9]', '', 'g'),
+  20
+)
+where username is null or char_length(username) < 3 or username !~ '^[a-z0-9_]+$';
+alter table public.profiles alter column username set not null;
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'profiles_username_format_check'
+  ) then
+    alter table public.profiles
+      add constraint profiles_username_format_check
+      check (char_length(username) between 3 and 20 and username ~ '^[a-z0-9_]+$');
+  end if;
+end $$;
+create unique index if not exists profiles_username_lower_uniq
+  on public.profiles (lower(username));
 
 create table if not exists public.accounts (
   id uuid primary key default gen_random_uuid(),
@@ -435,6 +461,82 @@ begin
   returning * into v_row;
 
   return v_row;
+end;
+$$;
+
+create or replace function public.rpc_delete_account(
+  p_account_id uuid,
+  p_force boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid text := public.clerk_user_id();
+  v_tx_count integer := 0;
+  v_rec_count integer := 0;
+  v_tx record;
+begin
+  if v_uid is null then
+    raise exception 'Unauthorized';
+  end if;
+
+  perform 1 from public.accounts
+  where id = p_account_id and user_id = v_uid
+  for update;
+
+  if not found then
+    raise exception 'Akun tidak ditemukan';
+  end if;
+
+  select count(*) into v_tx_count
+  from public.transactions
+  where user_id = v_uid
+    and (account_id = p_account_id or to_account_id = p_account_id);
+
+  select count(*) into v_rec_count
+  from public.recurring_rules
+  where user_id = v_uid
+    and (account_id = p_account_id or to_account_id = p_account_id);
+
+  if (v_tx_count > 0 or v_rec_count > 0) and not coalesce(p_force, false) then
+    raise exception 'ACCOUNT_HAS_HISTORY: Akun ini masih dipakai oleh % transaksi dan % aturan rutin. Arsipkan saja atau konfirmasi hapus permanen beserta riwayatnya.', v_tx_count, v_rec_count;
+  end if;
+
+  if coalesce(p_force, false) then
+    delete from public.recurring_rules
+    where user_id = v_uid
+      and (account_id = p_account_id or to_account_id = p_account_id);
+
+    for v_tx in
+      select id, type, account_id, to_account_id, amount
+      from public.transactions
+      where user_id = v_uid
+        and (account_id = p_account_id or to_account_id = p_account_id)
+      for update
+    loop
+      if v_tx.type = 'transfer' then
+        perform public._apply_tx_balance(
+          v_tx.type,
+          v_tx.account_id,
+          v_tx.to_account_id,
+          v_tx.amount,
+          -1
+        );
+      end if;
+      delete from public.transactions where id = v_tx.id and user_id = v_uid;
+    end loop;
+  end if;
+
+  delete from public.accounts
+  where id = p_account_id and user_id = v_uid;
+
+  return jsonb_build_object(
+    'deleted_transactions', v_tx_count,
+    'deleted_recurring_rules', v_rec_count
+  );
 end;
 $$;
 
@@ -1335,7 +1437,8 @@ create policy "receipts_delete_own"
 -- ============================================================
 
 create or replace function public.rpc_ensure_user_workspace(
-  p_full_name text default ''
+  p_full_name text default '',
+  p_username text default null
 )
 returns public.profiles
 language plpgsql
@@ -1345,14 +1448,34 @@ as $$
 declare
   v_uid text := public.clerk_user_id();
   v_profile public.profiles;
+  v_base_username text;
+  v_candidate text;
 begin
   if v_uid is null then
     raise exception 'Unauthorized';
   end if;
 
-  insert into public.profiles (id, full_name)
-  values (v_uid, coalesce(trim(p_full_name), ''))
-  on conflict (id) do nothing;
+  if not exists (select 1 from public.profiles where id = v_uid) then
+    v_base_username := regexp_replace(
+      lower(coalesce(nullif(trim(p_username), ''), nullif(trim(p_full_name), ''), '')),
+      '[^a-z0-9_]',
+      '',
+      'g'
+    );
+
+    if char_length(v_base_username) < 3 then
+      v_base_username := 'u_' || left(regexp_replace(lower(v_uid), '[^a-z0-9]', '', 'g'), 14);
+    end if;
+    v_candidate := left(v_base_username, 20);
+
+    if exists (select 1 from public.profiles where lower(username) = lower(v_candidate)) then
+      v_candidate := left(v_base_username, 15) || '_' || substr(md5(v_uid), 1, 4);
+    end if;
+
+    insert into public.profiles (id, username, full_name)
+    values (v_uid, v_candidate, coalesce(trim(p_full_name), ''))
+    on conflict (id) do nothing;
+  end if;
 
   if not exists (select 1 from public.accounts where user_id = v_uid) then
     insert into public.accounts (user_id, name, type, balance, is_emergency_fund, sort_order)
@@ -1384,6 +1507,40 @@ begin
 
   select * into v_profile from public.profiles where id = v_uid;
   return v_profile;
+end;
+$$;
+
+create or replace function public.rpc_delete_user_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid text := public.clerk_user_id();
+begin
+  if v_uid is null then
+    raise exception 'Unauthorized';
+  end if;
+
+  delete from public.ai_usage_logs where user_id = v_uid;
+  delete from public.dashboard_layouts where user_id = v_uid;
+  delete from public.cron_delivery_logs where user_id = v_uid;
+  delete from public.telegram_pending_drafts where user_id = v_uid;
+  delete from public.telegram_link_codes where user_id = v_uid;
+  delete from public.telegram_links where user_id = v_uid;
+  delete from public.debt_payments where user_id = v_uid;
+  delete from public.debts where user_id = v_uid;
+  delete from public.investment_logs where user_id = v_uid;
+  delete from public.investments where user_id = v_uid;
+  delete from public.wishlist_items where user_id = v_uid;
+  delete from public.goals where user_id = v_uid;
+  delete from public.recurring_rules where user_id = v_uid;
+  delete from public.budgets where user_id = v_uid;
+  delete from public.transactions where user_id = v_uid;
+  delete from public.accounts where user_id = v_uid;
+  delete from public.categories where user_id = v_uid;
+  delete from public.profiles where id = v_uid;
 end;
 $$;
 

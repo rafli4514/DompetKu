@@ -69,9 +69,10 @@
   --color-ink-black: var(--surface-ink);
   --color-paper-white: var(--surface-canvas);
 
-  /* Typography — Modern Fintech Trio (Plus Jakarta Sans, Outfit, JetBrains Mono) */
+  /* Typography — Modern Fintech Trio + Editorial Serif Accent */
   --font-ui: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: var(--font-outfit), var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-editorial: var(--font-instrument-serif), Georgia, serif;
   --font-mono-label: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
   /* Radii — Only 25px and 100px per DESIGN.md */
@@ -84,6 +85,8 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
   /* Keep focused controls clear of the mobile fixed bottom navigation bar (WCAG 2.4.11) */
   scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
 }
@@ -110,6 +113,11 @@ body {
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
+  overflow-x: clip;
+}
+
+:where(button, a, [role="button"], input, select, textarea) {
+  touch-action: manipulation;
 }
 
 .app-canvas-bg {
@@ -227,6 +235,138 @@ html[data-palette="fresh"] aside nav a[aria-current="page"] {
   border-color: rgba(139, 214, 70, 0.35);
 }
 
+/* ==========================================================================
+   EMERALD PRIMARY THEME (#00966B — Default Modern Fintech Web Theme)
+   ========================================================================== */
+html[data-palette="emerald"] {
+  --raw-eclipse-green: #00966b;
+  --raw-emerald-coral: #e06d53;
+  --raw-emerald-amber: #f2b138;
+  --raw-ink-black: #0f1f1a;
+  --raw-paper-white: #ffffff;
+
+  --surface-app-bg: #f4f7f6;
+  --surface-canvas: #ffffff;
+  --surface-ink: #0f1f1a;
+  --emerald-border: rgba(15, 31, 26, 0.09);
+  --emerald-border-strong: rgba(15, 31, 26, 0.18);
+  --emerald-nav-active-bg: #e6f5f0;
+  --emerald-nav-active-text: #006b4c;
+  --emerald-card-shadow: 0 1px 2px rgba(15, 31, 26, 0.04), 0 6px 20px rgba(15, 31, 26, 0.035);
+  --scrollbar-track: #f4f7f6;
+  --scrollbar-thumb: #b9cfc7;
+
+  @media (prefers-color-scheme: dark) {
+    --surface-app-bg: #09110e;
+    --surface-canvas: #111c18;
+    --surface-ink: #ecf5f2;
+    --emerald-border: rgba(236, 245, 242, 0.11);
+    --emerald-border-strong: rgba(236, 245, 242, 0.22);
+    --emerald-nav-active-bg: rgba(0, 150, 107, 0.22);
+    --emerald-nav-active-text: #5eead4;
+    --emerald-card-shadow: 0 2px 16px rgba(0, 0, 0, 0.42);
+    --scrollbar-track: #09110e;
+    --scrollbar-thumb: #00966b;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    --surface-app-bg: #09110e;
+    --surface-canvas: #111c18;
+    --surface-ink: #ecf5f2;
+    --emerald-border: rgba(236, 245, 242, 0.11);
+    --emerald-border-strong: rgba(236, 245, 242, 0.22);
+    --emerald-nav-active-bg: rgba(0, 150, 107, 0.22);
+    --emerald-nav-active-text: #5eead4;
+    --emerald-card-shadow: 0 2px 16px rgba(0, 0, 0, 0.42);
+    --scrollbar-track: #09110e;
+    --scrollbar-thumb: #00966b;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    --surface-app-bg: #f4f7f6;
+    --surface-canvas: #ffffff;
+    --surface-ink: #0f1f1a;
+    --emerald-border: rgba(15, 31, 26, 0.09);
+    --emerald-border-strong: rgba(15, 31, 26, 0.18);
+    --emerald-nav-active-bg: #e6f5f0;
+    --emerald-nav-active-text: #006b4c;
+    --emerald-card-shadow: 0 1px 2px rgba(15, 31, 26, 0.04), 0 6px 20px rgba(15, 31, 26, 0.035);
+    --scrollbar-track: #f4f7f6;
+    --scrollbar-thumb: #b9cfc7;
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --surface-app-bg: light-dark(#f4f7f6, #09110e);
+    --surface-canvas: light-dark(#ffffff, #111c18);
+    --surface-ink: light-dark(#0f1f1a, #ecf5f2);
+    --emerald-border: light-dark(rgba(15, 31, 26, 0.09), rgba(236, 245, 242, 0.11));
+    --emerald-border-strong: light-dark(rgba(15, 31, 26, 0.18), rgba(236, 245, 242, 0.22));
+    --emerald-nav-active-bg: light-dark(#e6f5f0, rgba(0, 150, 107, 0.22));
+    --emerald-nav-active-text: light-dark(#006b4c, #5eead4);
+    --scrollbar-track: light-dark(#f4f7f6, #09110e);
+    --scrollbar-thumb: light-dark(#b9cfc7, #00966b);
+  }
+}
+
+html[data-palette="emerald"] ::selection {
+  background-color: #00966b;
+  color: #ffffff;
+}
+
+html[data-palette="emerald"] :where(.border-ink-black) {
+  border-color: var(--emerald-border);
+}
+
+html[data-palette="emerald"] :where(input, select, textarea).border-ink-black {
+  border-color: var(--emerald-border-strong);
+}
+
+html[data-palette="emerald"] :where(section, article, form, aside, dialog).bg-paper-white {
+  box-shadow: var(--emerald-card-shadow);
+}
+
+html[data-palette="emerald"] :where(article, section).bg-eclipse-green {
+  background-image: linear-gradient(135deg, #00a878 0%, #00855e 100%);
+  border-color: rgba(0, 133, 94, 0.45);
+  box-shadow: 0 10px 26px -6px rgba(0, 150, 107, 0.38);
+}
+
+/* White foreground ink on deep #00966B Emerald surfaces */
+html[data-palette="emerald"] .bg-eclipse-green {
+  --surface-ink: #ffffff;
+  --color-ink-black: #ffffff;
+  --surface-canvas: #ffffff;
+  --color-paper-white: #ffffff;
+  color: #ffffff;
+}
+
+/* Preserve dark readable ink for nested white inputs/badges inside an Emerald surface */
+html[data-palette="emerald"] .bg-eclipse-green :where(.bg-paper-white, input, select, textarea) {
+  --surface-ink: #0f1f1a;
+  --color-ink-black: #0f1f1a;
+  color: #0f1f1a;
+  border-color: rgba(15, 31, 26, 0.22);
+}
+
+html[data-palette="emerald"] .bg-eclipse-green .bg-ink-black {
+  background-color: #0b241c;
+  color: #ffffff;
+}
+
+html[data-palette="emerald"] .hover\:bg-eclipse-green:hover {
+  color: #ffffff;
+  border-color: #00966b;
+}
+
+html[data-palette="emerald"] aside nav a[aria-current="page"] {
+  color-scheme: inherit;
+  background-color: var(--emerald-nav-active-bg);
+  background-image: none;
+  --color-ink-black: var(--emerald-nav-active-text);
+  color: var(--emerald-nav-active-text);
+  border-color: rgba(0, 150, 107, 0.28);
+}
+
 .eclipse-page-title {
   font-size: clamp(1.75rem, 1.3rem + 2vw, 2.5rem);
   font-weight: 600;
@@ -237,6 +377,11 @@ html[data-palette="fresh"] aside nav a[aria-current="page"] {
 @media (pointer: coarse) {
   :where(button, [role="button"], nav a):not(.calendar-day-cell):not(.compact-chip-btn) {
     min-block-size: 44px;
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus */
+  :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: max(16px, 1em);
   }
 }
 
@@ -315,4 +460,20 @@ html[data-palette="fresh"] aside nav a[aria-current="page"] {
   padding: 0 !important;
   border: 0 !important;
   white-space: nowrap !important;
+}
+
+/* Horizontal pill rails without visible scrollbars */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Virtualize offscreen ledger rows for faster mobile scrolling */
+.ledger-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
 }

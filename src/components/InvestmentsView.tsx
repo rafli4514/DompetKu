@@ -347,8 +347,8 @@ export function InvestmentsView() {
       {/* Compact Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            PORTOFOLIO &amp; PANTAU PASAR LIVE
+          <p className="font-ui text-xs font-medium opacity-65">
+            Portofolio &amp; pantau pasar live
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Investasi
@@ -360,7 +360,7 @@ export function InvestmentsView() {
             type="button"
             disabled={syncing}
             onClick={() => void fetchLivePrices(range, false)}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 sm:px-4 py-2 font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.1em] text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 sm:px-4 py-2 font-ui text-xs font-medium text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw
               size={14}
@@ -368,20 +368,20 @@ export function InvestmentsView() {
               className={syncing ? "animate-spin" : ""}
               aria-hidden="true"
             />
-            {syncing ? "MEMUAT..." : "SYNC LIVE"}
+            {syncing ? "Memuat..." : "Sync Live"}
           </button>
 
           <button
             type="button"
             onClick={() => setShowCreateForm((prev) => !prev)}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 sm:px-5 py-2 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 sm:px-5 py-2 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
           >
             {showCreateForm ? (
               <X size={15} strokeWidth={1.75} aria-hidden="true" />
             ) : (
               <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
             )}
-            {showCreateForm ? "TUTUP FORM" : "TAMBAH ASET"}
+            {showCreateForm ? "Tutup Form" : "Tambah Aset"}
           </button>
         </div>
       </div>
@@ -389,38 +389,38 @@ export function InvestmentsView() {
       {/* Compact 3-Stat KPI Strip (2+1 on mobile, 3-col on sm+) */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="col-span-2 sm:col-span-1 rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            NILAI PASAR PORTOFOLIO
+          <p className="font-ui text-xs font-medium opacity-80">
+            Nilai Pasar Portofolio
           </p>
           <p className="mt-1.5 font-ui text-2xl sm:text-3xl font-bold leading-none break-words">
             {formatMoney(totals.value)}
           </p>
-          <p className="mt-1.5 font-mono-label text-[10px] uppercase opacity-80">
-            {investments.length} ASET · {trackedInvestments.length} API LIVE
+          <p className="mt-1.5 font-ui text-xs opacity-75">
+            {investments.length} aset · {trackedInvestments.length} API live
           </p>
         </div>
 
         <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            TOTAL MODAL
+          <p className="font-ui text-xs font-medium opacity-70">
+            Total Modal
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             {formatMoney(totals.cost)}
           </p>
-          <p className="mt-1.5 font-mono-label text-[9px] sm:text-[10px] uppercase opacity-75">
-            COST BASIS
+          <p className="mt-1.5 font-ui text-xs opacity-65">
+            Cost basis
           </p>
         </div>
 
         <div className="rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            PROFIT / LOSS
+          <p className="font-ui text-xs font-medium opacity-75">
+            Profit / Loss
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             {totals.profit >= 0 ? "+" : ""}
             {formatMoney(totals.profit)}
           </p>
-          <p className="mt-1.5 font-mono-label text-[9px] sm:text-[10px] uppercase opacity-80">
+          <p className="mt-1.5 font-ui text-xs opacity-75">
             {totals.profit >= 0 ? "+" : ""}
             {totals.profitPct}%
           </p>
@@ -434,8 +434,8 @@ export function InvestmentsView() {
           className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 sm:p-6 space-y-4"
         >
           <div className="flex items-center justify-between">
-            <p className="font-mono-label text-[11px] uppercase tracking-[0.18em]">
-              TAMBAH INSTRUMEN INVESTASI BARU
+            <p className="font-ui text-sm font-semibold">
+              Tambah instrumen investasi baru
             </p>
             <button
               type="button"
@@ -449,8 +449,8 @@ export function InvestmentsView() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label htmlFor="inv-name" className="block font-mono-label text-[10px] uppercase">
-                NAMA ASET
+              <label htmlFor="inv-name" className="block font-ui text-xs font-medium opacity-75">
+                Nama Aset
               </label>
               <input
                 id="inv-name"
@@ -464,8 +464,8 @@ export function InvestmentsView() {
             </div>
 
             <div>
-              <label htmlFor="inv-type" className="block font-mono-label text-[10px] uppercase">
-                KELAS ASET
+              <label htmlFor="inv-type" className="block font-ui text-xs font-medium opacity-75">
+                Kelas Aset
               </label>
               <select
                 id="inv-type"
@@ -487,8 +487,8 @@ export function InvestmentsView() {
             </div>
 
             <div>
-              <label htmlFor="inv-amt" className="block font-mono-label text-[10px] uppercase">
-                MODAL AWAL (IDR)
+              <label htmlFor="inv-amt" className="block font-ui text-xs font-medium opacity-75">
+                Modal Awal (IDR)
               </label>
               <RupiahInput
                 id="inv-amt"
@@ -501,8 +501,8 @@ export function InvestmentsView() {
             </div>
 
             <div>
-              <label htmlFor="inv-acc" className="block font-mono-label text-[10px] uppercase">
-                POTONG AKUN (OPSIONAL)
+              <label htmlFor="inv-acc" className="block font-ui text-xs font-medium opacity-75">
+                Potong Akun (Opsional)
               </label>
               <select
                 id="inv-acc"
@@ -522,8 +522,8 @@ export function InvestmentsView() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2 border-t border-ink-black/20">
             <div>
-              <label htmlFor="inv-provider" className="block font-mono-label text-[10px] uppercase">
-                API PANTAU HARGA LIVE
+              <label htmlFor="inv-provider" className="block font-ui text-xs font-medium opacity-75">
+                API Pantau Harga Live
               </label>
               <select
                 id="inv-provider"
@@ -540,8 +540,8 @@ export function InvestmentsView() {
             </div>
 
             <div>
-              <label htmlFor="inv-ticker" className="block font-mono-label text-[10px] uppercase">
-                KODE TICKER / SIMBOL
+              <label htmlFor="inv-ticker" className="block font-ui text-xs font-medium opacity-75">
+                Kode Ticker / Simbol
               </label>
               <input
                 id="inv-ticker"
@@ -555,8 +555,8 @@ export function InvestmentsView() {
             </div>
 
             <div>
-              <label htmlFor="inv-units" className="block font-mono-label text-[10px] uppercase">
-                JUMLAH UNIT ({unitHint(invType)})
+              <label htmlFor="inv-units" className="block font-ui text-xs font-medium opacity-75">
+                Jumlah Unit ({unitHint(invType)})
               </label>
               <input
                 id="inv-units"
@@ -580,9 +580,9 @@ export function InvestmentsView() {
             />
             <button
               type="submit"
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] cursor-pointer"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer"
             >
-              <Plus size={15} strokeWidth={1.75} /> SIMPAN ASET
+              <Plus size={15} strokeWidth={1.75} /> Simpan Aset
             </button>
           </div>
         </form>
@@ -592,17 +592,17 @@ export function InvestmentsView() {
       <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="font-mono-label text-[10px] uppercase tracking-[0.18em] flex items-center gap-1.5">
+            <p className="font-ui text-xs font-medium opacity-65 flex items-center gap-1.5">
               <Activity size={13} strokeWidth={1.5} aria-hidden="true" />
-              PERGERAKAN HARGA PASAR (API EKSTERNAL)
+              Pergerakan harga pasar (API eksternal)
               {syncedAt && (
                 <span className="opacity-70">
-                  · UPDATE {new Date(syncedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                  · Update {new Date(syncedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
                 </span>
               )}
             </p>
-            <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-              MONITOR HARGA LIVE
+            <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+              Monitor Harga Live
             </h2>
           </div>
 
@@ -614,9 +614,9 @@ export function InvestmentsView() {
             >
               {(
                 [
-                  { id: "7d", label: "7H" },
-                  { id: "1mo", label: "1B" },
-                  { id: "3mo", label: "3B" },
+                  { id: "7d", label: "7h" },
+                  { id: "1mo", label: "1b" },
+                  { id: "3mo", label: "3b" },
                 ] as const
               ).map((r) => (
                 <button
@@ -627,7 +627,7 @@ export function InvestmentsView() {
                     void fetchLivePrices(r.id, false);
                   }}
                   aria-pressed={range === r.id}
-                  className={`rounded-[25px] px-3 py-1 font-mono-label text-[10px] uppercase cursor-pointer transition-colors ${
+                  className={`rounded-[25px] px-3 py-1 font-ui text-xs font-medium cursor-pointer transition-colors ${
                     range === r.id
                       ? "bg-eclipse-green text-ink-black font-bold"
                       : "bg-transparent text-ink-black"
@@ -642,9 +642,9 @@ export function InvestmentsView() {
               <button
                 type="button"
                 onClick={() => void applyAllLiveValuations()}
-                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.12em] cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-1.5 font-ui text-xs font-medium cursor-pointer"
               >
-                <Check size={12} strokeWidth={1.75} /> TERAPKAN SEMUA KE NILAI PASAR
+                <Check size={12} strokeWidth={1.75} /> Terapkan Semua ke Nilai Pasar
               </button>
             )}
           </div>
@@ -656,7 +656,7 @@ export function InvestmentsView() {
               Belum ada aset yang dihubungkan ke API pasar.
             </p>
             <p className="font-ui text-base opacity-80">
-              Klik tombol <strong>API &amp; TICKER</strong> pada kartu aset di bawah untuk menghubungkan ke Yahoo Finance (Saham IDX/US), CoinGecko, Indodax, Emas Spot, atau n8n Custom API.
+              Klik tombol <strong>API</strong> pada kartu aset di bawah untuk menghubungkan ke Yahoo Finance (Saham IDX/US), CoinGecko, Indodax, Emas Spot, atau n8n Custom API.
             </p>
           </div>
         ) : (
@@ -673,7 +673,7 @@ export function InvestmentsView() {
                     type="button"
                     onClick={() => setSelectedChartId(inv.id)}
                     aria-pressed={isSelected}
-                    className={`compact-chip-btn shrink-0 inline-flex items-center gap-2 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-mono-label text-[10px] sm:text-[11px] uppercase cursor-pointer transition-colors ${
+                    className={`compact-chip-btn shrink-0 inline-flex items-center gap-2 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-ui text-xs font-medium cursor-pointer transition-colors ${
                       isSelected
                         ? "bg-eclipse-green text-ink-black font-bold"
                         : "bg-paper-white text-ink-black hover:bg-eclipse-green/35"
@@ -697,7 +697,7 @@ export function InvestmentsView() {
               <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 space-y-4 min-w-0">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-mono-label text-[10px] uppercase tracking-[0.14em] break-words">
+                    <p className="font-ui text-xs opacity-65 break-words">
                       {MARKET_PROVIDER_LABELS[activeChartAsset.market_provider ?? "manual"]} ·{" "}
                       {activeQuote?.resolvedSymbol ?? activeChartAsset.ticker}
                     </p>
@@ -711,21 +711,21 @@ export function InvestmentsView() {
                       <div className="text-left sm:text-right">
                         <p className="font-ui text-2xl font-bold leading-none">
                           {formatMoney(activeQuote.priceIdr)}
-                          <span className="ml-1 font-mono-label text-[10px] font-normal uppercase opacity-75">
+                          <span className="ml-1 font-ui text-xs font-normal opacity-75">
                             / {unitHint(activeChartAsset.asset_type).split(" ")[0]}
                           </span>
                         </p>
-                        <p className="mt-1 font-mono-label text-[10px] uppercase flex items-center justify-start sm:justify-end gap-1">
+                        <p className="mt-1 font-ui text-xs opacity-75 flex items-center justify-start sm:justify-end gap-1">
                           {(activeQuote.rangeChangePct ?? activeQuote.dayChangePct ?? 0) >= 0 ? (
                             <TrendingUp size={12} strokeWidth={1.75} />
                           ) : (
                             <TrendingDown size={12} strokeWidth={1.75} />
                           )}
                           {activeQuote.dayChangePct !== null
-                            ? `24J: ${activeQuote.dayChangePct >= 0 ? "+" : ""}${activeQuote.dayChangePct}%`
+                            ? `24j: ${activeQuote.dayChangePct >= 0 ? "+" : ""}${activeQuote.dayChangePct}%`
                             : ""}
                           {activeQuote.rangeChangePct !== null
-                            ? ` · ${range.toUpperCase()}: ${activeQuote.rangeChangePct >= 0 ? "+" : ""}${activeQuote.rangeChangePct}%`
+                            ? ` · ${range}: ${activeQuote.rangeChangePct >= 0 ? "+" : ""}${activeQuote.rangeChangePct}%`
                             : ""}
                         </p>
                       </div>
@@ -734,19 +734,19 @@ export function InvestmentsView() {
                         <button
                           type="button"
                           onClick={() => void applyLiveValuation(activeChartAsset)}
-                          className="w-full sm:w-auto rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-2 font-mono-label text-[10px] uppercase cursor-pointer"
+                          className="w-full sm:w-auto rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-2 font-ui text-xs font-semibold cursor-pointer"
                         >
-                          TERAPKAN {formatMoney(activeEstimatedValue)}
+                          Terapkan {formatMoney(activeEstimatedValue)}
                         </button>
                       )}
                     </div>
                   ) : activeQuote?.error ? (
-                    <span className="rounded-[25px] border border-dashed border-ink-black px-3 py-1 font-mono-label text-[10px] uppercase">
+                    <span className="rounded-[25px] border border-dashed border-ink-black px-3 py-1 font-ui text-xs">
                       {activeQuote.error}
                     </span>
                   ) : (
-                    <span className="font-mono-label text-[10px] uppercase opacity-70">
-                      {syncing ? "MENGAMBIL DATA PASAR..." : "KLIK SYNC HARGA LIVE"}
+                    <span className="font-ui text-xs opacity-70">
+                      {syncing ? "Mengambil data pasar..." : "Klik Sync Live"}
                     </span>
                   )}
                 </div>
@@ -809,7 +809,7 @@ export function InvestmentsView() {
                             const val = Number(payload[0]?.value ?? 0);
                             return (
                               <div className="rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2 text-ink-black">
-                                <p className="font-mono-label text-[10px] uppercase">
+                                <p className="font-ui text-xs opacity-70">
                                   {label}
                                 </p>
                                 <p className="font-ui text-base font-bold">
@@ -835,7 +835,7 @@ export function InvestmentsView() {
                       ? "Mengambil riwayat pergerakan harga dari API eksternal..."
                       : activeQuote?.error
                         ? activeQuote.error
-                        : "Klik SYNC HARGA LIVE untuk melihat grafik pergerakan harga."}
+                        : "Klik Sync Live untuk melihat grafik pergerakan harga."}
                   </div>
                 )}
               </div>
@@ -854,8 +854,8 @@ export function InvestmentsView() {
           className="rounded-[25px] border-2 border-ink-black bg-eclipse-green p-5 grid grid-cols-1 gap-4 md:grid-cols-4 items-end"
         >
           <div>
-            <label className="block font-mono-label text-[10px] uppercase">
-              AKSI ({investments.find((i) => i.id === txInvId)?.name})
+            <label className="block font-ui text-xs font-medium opacity-80">
+              Aksi ({investments.find((i) => i.id === txInvId)?.name})
             </label>
             <select
               value={txInvAction}
@@ -868,10 +868,10 @@ export function InvestmentsView() {
             </select>
           </div>
           <div>
-            <label className="block font-mono-label text-[10px] uppercase">
+            <label className="block font-ui text-xs font-medium opacity-80">
               {txInvAction === "valuation_update"
-                ? "NILAI PASAR TERBARU (IDR)"
-                : "NOMINAL TRANSAKSI (IDR)"}
+                ? "Nilai Pasar Terbaru (IDR)"
+                : "Nominal Transaksi (IDR)"}
             </label>
             <RupiahInput
               required
@@ -883,8 +883,8 @@ export function InvestmentsView() {
           </div>
           {txInvAction !== "valuation_update" && (
             <div>
-              <label className="block font-mono-label text-[10px] uppercase">
-                AKUN KAS TERKAIT
+              <label className="block font-ui text-xs font-medium opacity-80">
+                Akun Kas Terkait
               </label>
               <select
                 value={txInvAcc}
@@ -903,16 +903,16 @@ export function InvestmentsView() {
           <div className="flex gap-2">
             <button
               type="submit"
-              className="flex-1 rounded-[25px] border border-ink-black bg-ink-black text-paper-white py-2 font-ui text-sm uppercase cursor-pointer"
+              className="flex-1 rounded-[25px] border border-ink-black bg-ink-black text-paper-white py-2 font-ui text-sm font-medium cursor-pointer"
             >
-              SIMPAN
+              Simpan
             </button>
             <button
               type="button"
               onClick={() => setTxInvId(null)}
-              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-sm uppercase cursor-pointer"
+              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-sm font-medium cursor-pointer"
             >
-              BATAL
+              Batal
             </button>
           </div>
         </form>
@@ -925,8 +925,8 @@ export function InvestmentsView() {
           className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 grid grid-cols-1 gap-4 md:grid-cols-4 items-end"
         >
           <div>
-            <label className="block font-mono-label text-[10px] uppercase">
-              PROVIDER API ({investments.find((i) => i.id === apiEditId)?.name})
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Provider API ({investments.find((i) => i.id === apiEditId)?.name})
             </label>
             <select
               value={editProvider}
@@ -942,8 +942,8 @@ export function InvestmentsView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-[10px] uppercase">
-              TICKER / SIMBOL
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Ticker / Simbol
             </label>
             <input
               type="text"
@@ -956,8 +956,8 @@ export function InvestmentsView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-[10px] uppercase">
-              JUMLAH UNIT / LEMBAR / GRAM
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Jumlah Unit / Lembar / Gram
             </label>
             <input
               type="text"
@@ -972,16 +972,16 @@ export function InvestmentsView() {
           <div className="flex gap-2">
             <button
               type="submit"
-              className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2 font-ui text-sm font-medium uppercase cursor-pointer"
+              className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2 font-ui text-sm font-semibold cursor-pointer"
             >
-              SIMPAN API
+              Simpan API
             </button>
             <button
               type="button"
               onClick={() => setApiEditId(null)}
-              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-sm uppercase cursor-pointer"
+              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-sm font-medium cursor-pointer"
             >
-              BATAL
+              Batal
             </button>
           </div>
         </form>
@@ -991,7 +991,7 @@ export function InvestmentsView() {
       {investments.length === 0 ? (
         <div className="rounded-[25px] border border-dashed border-ink-black p-10 text-center">
           <p className="font-ui text-lg">
-            Belum ada aset investasi. Klik <strong>TAMBAH ASET</strong> untuk mulai mencatat portofolio.
+            Belum ada aset investasi. Klik <strong>Tambah Aset</strong> untuk mulai mencatat portofolio.
           </p>
         </div>
       ) : (
@@ -1016,12 +1016,12 @@ export function InvestmentsView() {
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
+                      <span className="font-ui text-xs font-medium opacity-70">
                         {ASSET_TYPE_LABELS[inv.asset_type]}
                       </span>
                       {inv.market_provider && inv.market_provider !== "manual" && (
-                        <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-2 py-0.5 font-mono-label text-[9px] uppercase">
-                          {inv.ticker || "LIVE"}
+                        <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-2 py-0.5 font-mono-label text-[10px]">
+                          {inv.ticker || "Live"}
                         </span>
                       )}
                     </div>
@@ -1042,16 +1042,16 @@ export function InvestmentsView() {
                   <p className="mt-2 font-ui text-3xl font-bold leading-none">
                     {formatMoney(inv.current_value)}
                   </p>
-                  <p className="mt-1.5 font-mono-label text-[10px] uppercase opacity-80">
-                    MODAL {formatMoney(inv.cost_basis)} · {pnl >= 0 ? "+" : ""}
+                  <p className="mt-1.5 font-ui text-xs opacity-75">
+                    Modal {formatMoney(inv.cost_basis)} · {pnl >= 0 ? "+" : ""}
                     {pnlPct}%
                     {inv.units ? ` · ${inv.units} ${unitHint(inv.asset_type).split(" ")[0]}` : ""}
                   </p>
 
                   {q && !q.error && q.priceIdr > 0 && (
-                    <div className="mt-3 rounded-[20px] border border-ink-black/40 px-3 py-2 font-mono-label text-[10px] uppercase flex flex-wrap items-center justify-between gap-2">
+                    <div className="mt-3 rounded-[20px] border border-ink-black/40 px-3 py-2 font-ui text-xs flex flex-wrap items-center justify-between gap-2">
                       <span>
-                        LIVE: <strong>{formatMoney(q.priceIdr)}</strong>
+                        Live: <strong>{formatMoney(q.priceIdr)}</strong>
                         {q.dayChangePct !== null
                           ? ` (${q.dayChangePct >= 0 ? "+" : ""}${q.dayChangePct}%)`
                           : ""}
@@ -1060,9 +1060,9 @@ export function InvestmentsView() {
                         <button
                           type="button"
                           onClick={() => void applyLiveValuation(inv)}
-                          className="compact-chip-btn underline underline-offset-4 font-bold cursor-pointer"
+                          className="compact-chip-btn underline underline-offset-4 font-semibold cursor-pointer"
                         >
-                          SYNC ({formatMoney(liveEstimate)})
+                          Sync ({formatMoney(liveEstimate)})
                         </button>
                       )}
                     </div>
@@ -1077,9 +1077,9 @@ export function InvestmentsView() {
                       setTxInvAction("buy");
                       setApiEditId(null);
                     }}
-                    className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2 font-ui text-xs font-medium uppercase tracking-[0.1em] cursor-pointer"
+                    className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2 font-ui text-xs font-semibold cursor-pointer"
                   >
-                    TOP-UP / JUAL
+                    Top-Up / Jual
                   </button>
                   <button
                     type="button"
@@ -1087,7 +1087,7 @@ export function InvestmentsView() {
                       openApiEditor(inv);
                       setTxInvId(null);
                     }}
-                    className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-3 py-2 font-mono-label text-[10px] uppercase hover:bg-eclipse-green cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-3 py-2 font-ui text-xs font-medium hover:bg-eclipse-green cursor-pointer"
                   >
                     <Link2 size={12} strokeWidth={1.5} /> API
                   </button>
@@ -1100,8 +1100,8 @@ export function InvestmentsView() {
 
       {/* Collapsible External API Guide */}
       <details className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-4">
-        <summary className="cursor-pointer font-mono-label text-[11px] uppercase tracking-[0.16em]">
-          PANDUAN KONEKSI API PASAR EKSTERNAL (GRATIS &amp; CUSTOM N8N)
+        <summary className="cursor-pointer font-ui text-xs font-semibold">
+          Panduan Koneksi API Pasar Eksternal (Gratis &amp; Custom n8n)
         </summary>
         <div className="mt-3 space-y-2 font-ui text-base">
           <p>

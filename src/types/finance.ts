@@ -27,6 +27,7 @@ export type RecurringFrequency = "daily" | "weekly" | "monthly" | "yearly";
 
 export interface UserProfile {
   id: string;
+  username: string;
   full_name: string;
   email: string;
   currency: string;
@@ -199,6 +200,7 @@ export type DashboardWidgetId =
   | "quick_add_ai"
   | "top_spending"
   | "cashflow_chart"
+  | "expense_category_bar"
   | "category_donut"
   | "health_score"
   | "accounts_strip"
@@ -240,47 +242,47 @@ export interface WorkspaceSnapshot {
 }
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  cash: "TUNAI",
-  bank: "REKENING BANK",
-  ewallet: "E-WALLET",
-  savings: "TABUNGAN",
-  credit_card: "KARTU KREDIT",
+  cash: "Tunai",
+  bank: "Rekening Bank",
+  ewallet: "E-Wallet",
+  savings: "Tabungan",
+  credit_card: "Kartu Kredit",
 };
 
 export const BUDGET_GROUP_LABELS: Record<BudgetGroup, string> = {
-  needs: "KEBUTUHAN (NEEDS)",
-  wants: "KEINGINAN (WANTS)",
-  savings: "TABUNGAN & INVESTASI",
+  needs: "Kebutuhan (Needs)",
+  wants: "Keinginan (Wants)",
+  savings: "Tabungan & Investasi",
 };
 
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
-  reksadana: "REKSA DANA",
-  saham: "SAHAM",
-  emas: "EMAS",
-  deposito: "DEPOSITO",
-  sbn: "SBN / OBLIGASI",
-  kripto: "KRIPTO",
-  lainnya: "LAINNYA",
+  reksadana: "Reksa Dana",
+  saham: "Saham",
+  emas: "Emas",
+  deposito: "Deposito",
+  sbn: "SBN / Obligasi",
+  kripto: "Kripto",
+  lainnya: "Lainnya",
 };
 
 export const MARKET_PROVIDER_LABELS: Record<MarketProvider, string> = {
-  manual: "MANUAL",
-  yahoo: "YAHOO FINANCE (IDX/US)",
-  coingecko: "COINGECKO (KRIPTO)",
-  indodax: "INDODAX (IDR)",
-  gold_idr: "EMAS SPOT (IDR/GR)",
-  n8n_custom: "CUSTOM API (N8N)",
+  manual: "Manual",
+  yahoo: "Yahoo Finance (IDX/US)",
+  coingecko: "CoinGecko (Kripto)",
+  indodax: "Indodax (IDR)",
+  gold_idr: "Emas Spot (IDR/gr)",
+  n8n_custom: "Custom API (n8n)",
 };
 
 export const PRIORITY_LABELS: Record<WishlistPriority, string> = {
-  high: "PRIORITAS TINGGI",
-  medium: "PRIORITAS SEDANG",
-  low: "PRIORITAS RENDAH",
+  high: "Prioritas Tinggi",
+  medium: "Prioritas Sedang",
+  low: "Prioritas Rendah",
 };
 
 export const FREQUENCY_LABELS: Record<RecurringFrequency, string> = {
-  daily: "HARIAN",
-  weekly: "MINGGUAN",
-  monthly: "BULANAN",
-  yearly: "TAHUNAN",
+  daily: "Harian",
+  weekly: "Mingguan",
+  monthly: "Bulanan",
+  yearly: "Tahunan",
 };

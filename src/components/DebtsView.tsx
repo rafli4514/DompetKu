@@ -127,8 +127,8 @@ export function DebtsView() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            CICILAN, PINJAMAN &amp; PIUTANG SPLIT BILL
+          <p className="font-ui text-xs font-medium opacity-65">
+            Cicilan, pinjaman &amp; piutang split bill
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Utang &amp; Piutang
@@ -138,18 +138,18 @@ export function DebtsView() {
         <button
           type="button"
           onClick={() => setShowForm((prev) => !prev)}
-          className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] cursor-pointer"
+          className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold cursor-pointer"
         >
           <Plus size={15} strokeWidth={1.75} />
-          {showForm ? "TUTUP FORM" : "CATAT UTANG / PIUTANG"}
+          {showForm ? "Tutup Form" : "Catat Utang / Piutang"}
         </button>
       </div>
 
       {/* Compact KPI Strip (2+1 on mobile) */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="col-span-2 sm:col-span-1 rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            PIUTANG AKTIF
+          <p className="font-ui text-xs font-medium opacity-80">
+            Piutang Aktif
           </p>
           <p className="mt-1.5 font-ui text-2xl sm:text-3xl font-bold leading-none break-words">
             {formatMoney(totals.activeReceivableTotal)}
@@ -157,8 +157,8 @@ export function DebtsView() {
         </div>
 
         <div className="rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            UTANG SAYA
+          <p className="font-ui text-xs font-medium opacity-75">
+            Utang Saya
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             {formatMoney(totals.activeDebtTotal)}
@@ -166,8 +166,8 @@ export function DebtsView() {
         </div>
 
         <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            POSISI BERSIH
+          <p className="font-ui text-xs font-medium opacity-70">
+            Posisi Bersih
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             {totals.activeReceivableTotal - totals.activeDebtTotal >= 0 ? "+" : ""}
@@ -181,8 +181,8 @@ export function DebtsView() {
           onSubmit={handleCreate}
           className="rounded-[25px] border-2 border-ink-black bg-paper-white p-6 sm:p-8 space-y-4"
         >
-          <p className="font-mono-label text-xs uppercase tracking-[0.2em]">
-            CATAT PINJAMAN ATAU PIUTANG BARU
+          <p className="font-ui text-sm font-semibold">
+            Catat pinjaman atau piutang baru
           </p>
           {formError && (
             <div className="rounded-[25px] border-2 border-dashed border-ink-black p-3 font-ui text-base font-bold">
@@ -194,27 +194,27 @@ export function DebtsView() {
             <button
               type="button"
               onClick={() => setDirection("receivable")}
-              className={`rounded-[25px] border border-ink-black py-2 font-mono-label text-xs uppercase cursor-pointer ${
-                direction === "receivable" ? "bg-eclipse-green" : "bg-paper-white"
+              className={`rounded-[25px] border border-ink-black py-2 font-ui text-xs font-medium cursor-pointer ${
+                direction === "receivable" ? "bg-eclipse-green font-bold" : "bg-paper-white"
               }`}
             >
-              PIUTANG (ORANG PINJAM)
+              Piutang (Orang Pinjam)
             </button>
             <button
               type="button"
               onClick={() => setDirection("debt")}
-              className={`rounded-[25px] border border-ink-black py-2 font-mono-label text-xs uppercase cursor-pointer ${
-                direction === "debt" ? "bg-ink-black text-paper-white" : "bg-paper-white"
+              className={`rounded-[25px] border border-ink-black py-2 font-ui text-xs font-medium cursor-pointer ${
+                direction === "debt" ? "bg-ink-black text-paper-white font-bold" : "bg-paper-white"
               }`}
             >
-              UTANG SAYA
+              Utang Saya
             </button>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                NAMA PIHAK / TEMAN
+              <label className="block font-ui text-xs font-medium opacity-75">
+                Nama Pihak / Teman
               </label>
               <input
                 type="text"
@@ -226,8 +226,8 @@ export function DebtsView() {
               />
             </div>
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                NOMINAL (IDR)
+              <label className="block font-ui text-xs font-medium opacity-75">
+                Nominal (IDR)
               </label>
               <RupiahInput
                 required
@@ -238,8 +238,8 @@ export function DebtsView() {
               />
             </div>
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                JATUH TEMPO (OPSIONAL)
+              <label className="block font-ui text-xs font-medium opacity-75">
+                Jatuh Tempo (Opsional)
               </label>
               <input
                 type="date"
@@ -252,8 +252,8 @@ export function DebtsView() {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                TANGGAL MULAI
+              <label className="block font-ui text-xs font-medium opacity-75">
+                Tanggal Mulai
               </label>
               <input
                 type="date"
@@ -263,8 +263,8 @@ export function DebtsView() {
               />
             </div>
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                MUTASI KE AKUN KAS (OPSIONAL)
+              <label className="block font-ui text-xs font-medium opacity-75">
+                Mutasi ke Akun Kas (Opsional)
               </label>
               <select
                 value={linkedAccount}
@@ -280,8 +280,8 @@ export function DebtsView() {
               </select>
             </div>
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                CATATAN
+              <label className="block font-ui text-xs font-medium opacity-75">
+                Catatan
               </label>
               <input
                 type="text"
@@ -295,9 +295,9 @@ export function DebtsView() {
 
           <button
             type="submit"
-            className="rounded-[25px] border border-ink-black bg-eclipse-green px-7 py-2.5 font-ui text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+            className="rounded-[25px] border border-ink-black bg-eclipse-green px-7 py-2.5 font-ui text-sm font-semibold cursor-pointer"
           >
-            SIMPAN DATA
+            Simpan Data
           </button>
         </form>
       )}
@@ -308,8 +308,8 @@ export function DebtsView() {
           onSubmit={handlePay}
           className="rounded-[25px] border-2 border-ink-black bg-eclipse-green p-6 space-y-4"
         >
-          <p className="font-mono-label text-xs uppercase tracking-[0.18em]">
-            CATAT PEMBAYARAN / CICILAN — {payingDebt.counterparty} (SISA{" "}
+          <p className="font-ui text-sm font-semibold">
+            Catat pembayaran / cicilan — {payingDebt.counterparty} (sisa{" "}
             {formatMoney(payingDebt.remaining_amount)})
           </p>
           {payError && (
@@ -317,8 +317,8 @@ export function DebtsView() {
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-4 items-end">
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                NOMINAL BAYAR (IDR)
+              <label className="block font-ui text-xs font-medium opacity-80">
+                Nominal Bayar (IDR)
               </label>
               <RupiahInput
                 required
@@ -329,8 +329,8 @@ export function DebtsView() {
               />
             </div>
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                AKUN PENERIMA / PEMBAYAR
+              <label className="block font-ui text-xs font-medium opacity-80">
+                Akun Penerima / Pembayar
               </label>
               <select
                 disabled={!payCreateTx}
@@ -346,8 +346,8 @@ export function DebtsView() {
               </select>
             </div>
             <div>
-              <label className="block font-mono-label text-xs uppercase">
-                CATATAN CICILAN
+              <label className="block font-ui text-xs font-medium opacity-80">
+                Catatan Cicilan
               </label>
               <input
                 type="text"
@@ -360,16 +360,16 @@ export function DebtsView() {
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="flex-1 rounded-[25px] border border-ink-black bg-ink-black text-paper-white py-2.5 font-ui text-base uppercase cursor-pointer"
+                className="flex-1 rounded-[25px] border border-ink-black bg-ink-black text-paper-white py-2.5 font-ui text-sm font-semibold cursor-pointer"
               >
-                SIMPAN
+                Simpan
               </button>
               <button
                 type="button"
                 onClick={() => setPayingDebt(null)}
-                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base uppercase cursor-pointer"
+                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-sm font-medium cursor-pointer"
               >
-                BATAL
+                Batal
               </button>
             </div>
           </div>
@@ -389,18 +389,18 @@ export function DebtsView() {
       <div className="flex flex-wrap gap-2">
         {(
           [
-            { id: "all", label: "AKTIF SEMUA" },
-            { id: "receivable", label: "PIUTANG" },
-            { id: "debt", label: "UTANG SAYA" },
-            { id: "paid", label: "SUDAH LUNAS" },
+            { id: "all", label: "Aktif Semua" },
+            { id: "receivable", label: "Piutang" },
+            { id: "debt", label: "Utang Saya" },
+            { id: "paid", label: "Sudah Lunas" },
           ] as const
         ).map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`rounded-[25px] border border-ink-black px-5 py-2 font-mono-label text-xs uppercase cursor-pointer ${
-              tab === t.id ? "bg-eclipse-green" : "bg-paper-white hover:bg-eclipse-green/40"
+            className={`rounded-[25px] border border-ink-black px-5 py-2 font-ui text-xs font-medium cursor-pointer ${
+              tab === t.id ? "bg-eclipse-green font-bold" : "bg-paper-white hover:bg-eclipse-green/40"
             }`}
           >
             {t.label}
@@ -434,22 +434,22 @@ export function DebtsView() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`rounded-[25px] border border-ink-black px-3 py-0.5 font-mono-label text-[10px] uppercase ${
+                        className={`rounded-[25px] border border-ink-black px-3 py-0.5 font-ui text-[11px] font-medium ${
                           d.direction === "receivable"
                             ? "bg-eclipse-green text-ink-black"
                             : "bg-ink-black text-paper-white"
                         }`}
                       >
-                        {d.direction === "receivable" ? "PIUTANG" : "UTANG SAYA"}
+                        {d.direction === "receivable" ? "Piutang" : "Utang Saya"}
                       </span>
                       {d.origin_transaction_id && (
-                        <span className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black px-2.5 py-0.5 font-mono-label text-[10px] uppercase">
-                          <Split size={11} strokeWidth={1.5} /> SPLIT BILL
+                        <span className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black px-2.5 py-0.5 font-ui text-[11px]">
+                          <Split size={11} strokeWidth={1.5} /> Split Bill
                         </span>
                       )}
                       {isOverdue && (
-                        <span className="rounded-[25px] border-2 border-dashed border-ink-black px-2.5 py-0.5 font-mono-label text-[10px] uppercase font-bold">
-                          LEWAT JATUH TEMPO
+                        <span className="rounded-[25px] border-2 border-dashed border-ink-black px-2.5 py-0.5 font-ui text-[11px] font-bold">
+                          Lewat Jatuh Tempo
                         </span>
                       )}
                     </div>
@@ -484,10 +484,10 @@ export function DebtsView() {
                     />
                   </div>
 
-                  <div className="mt-2 flex justify-between font-mono-label text-[10px] uppercase">
-                    <span>TERBAYAR {pct}%</span>
+                  <div className="mt-2 flex justify-between font-ui text-xs opacity-75">
+                    <span>Terbayar {pct}%</span>
                     <span>
-                      JATUH TEMPO: {d.due_date ? formatShortDate(d.due_date) : "-"}
+                      Jatuh tempo: {d.due_date ? formatShortDate(d.due_date) : "-"}
                     </span>
                   </div>
 
@@ -506,8 +506,8 @@ export function DebtsView() {
                 </div>
 
                 {d.status === "paid" ? (
-                  <div className="inline-flex items-center gap-2 font-mono-label text-xs uppercase">
-                    <CheckCircle2 size={16} strokeWidth={1.5} /> LUNAS PENUH
+                  <div className="inline-flex items-center gap-2 font-ui text-xs font-semibold">
+                    <CheckCircle2 size={16} strokeWidth={1.5} /> Lunas Penuh
                   </div>
                 ) : (
                   <div className="flex gap-2">
@@ -517,9 +517,9 @@ export function DebtsView() {
                         setPayingDebt(d);
                         setPayAmount(String(d.remaining_amount));
                       }}
-                      className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 font-ui text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+                      className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 font-ui text-sm font-semibold cursor-pointer"
                     >
-                      BAYAR CICIL / LUNASI
+                      Bayar Cicil / Lunasi
                     </button>
                   </div>
                 )}

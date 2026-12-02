@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { sanitizeDashboardLayout } from "@/lib/dashboard-layout";
 import type {
@@ -105,6 +105,38 @@ export async function archiveAccountAction(
   if (error) return { ok: false, error: error.message };
   revalidatePath("/", "layout");
   return { ok: true, data: undefined };
+}
+
+export async function deleteAccountAction(
+  accountId: string,
+  force = false
+): Promise<ActionResult<{ deleted_transactions: number; deleted_recurring_rules: number }>> {
+  const { supabase, error: authErr } = await getAuthedClient();
+  if (!supabase || authErr) {
+    return { ok: false, error: authErr ?? "Unauthorized" };
+  }
+
+  const { data, error } = await supabase.rpc("rpc_delete_account", {
+    p_account_id: accountId,
+    p_force: force,
+  });
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+
+  revalidatePath("/", "layout");
+  const payload = (data ?? {}) as {
+    deleted_transactions?: number;
+    deleted_recurring_rules?: number;
+  };
+  return {
+    ok: true,
+    data: {
+      deleted_transactions: Number(payload.deleted_transactions ?? 0),
+      deleted_recurring_rules: Number(payload.deleted_recurring_rules ?? 0),
+    },
+  };
 }
 
 export async function reorderAccountsAction(
@@ -917,28 +949,46 @@ export async function updateProfileAction(
     return { ok: false, error: "Total rasio Needs + Wants + Savings harus 100%." };
   }
 
+  const updatePayload: Record<string, unknown> = {
+    full_name: (input.full_name ?? "").trim(),
+    timezone: input.timezone ?? "Asia/Jakarta",
+    payday: Math.min(28, Math.max(1, Number(input.payday ?? 1))),
+    emergency_fund_months: Math.min(
+      24,
+      Math.max(1, Number(input.emergency_fund_months ?? 6))
+    ),
+    emergency_fund_manual_target:
+      input.emergency_fund_manual_target && input.emergency_fund_manual_target > 0
+        ? Math.round(input.emergency_fund_manual_target)
+        : null,
+    target_needs_pct: needs,
+    target_wants_pct: wants,
+    target_savings_pct: savings,
+    updated_at: new Date().toISOString(),
+  };
+
+  if (typeof input.username === "string") {
+    const cleanUsername = input.username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
+      return {
+        ok: false,
+        error: "Username harus 3–20 karakter (huruf kecil, angka, atau underscore _).",
+      };
+    }
+    updatePayload.username = cleanUsername;
+  }
+
   const { error } = await supabase
     .from("profiles")
-    .update({
-      full_name: (input.full_name ?? "").trim(),
-      timezone: input.timezone ?? "Asia/Jakarta",
-      payday: Math.min(28, Math.max(1, Number(input.payday ?? 1))),
-      emergency_fund_months: Math.min(
-        24,
-        Math.max(1, Number(input.emergency_fund_months ?? 6))
-      ),
-      emergency_fund_manual_target:
-        input.emergency_fund_manual_target && input.emergency_fund_manual_target > 0
-          ? Math.round(input.emergency_fund_manual_target)
-          : null,
-      target_needs_pct: needs,
-      target_wants_pct: wants,
-      target_savings_pct: savings,
-      updated_at: new Date().toISOString(),
-    })
+    .update(updatePayload)
     .eq("id", user.id);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) {
+    if (error.code === "23505") {
+      return { ok: false, error: "Username tersebut sudah dipakai pengguna lain." };
+    }
+    return { ok: false, error: error.message };
+  }
   revalidatePath("/", "layout");
   return { ok: true, data: undefined };
 }
@@ -1062,6 +1112,90 @@ export async function unlinkTelegramAction(): Promise<ActionResult> {
     .eq("user_id", user.id);
 
   if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true, data: undefined };
+}
+
+export async function deleteUserAccountAction(
+  confirmText: string
+): Promise<ActionResult> {
+  const { supabase, user, error: authErr } = await getAuthedClient();
+  if (!supabase || !user || authErr) {
+    return { ok: false, error: authErr ?? "Unauthorized" };
+  }
+
+  const { data: profileRow } = await supabase
+    .from("profiles")
+    .select("username")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const expected = (profileRow?.username ?? "").trim().toLowerCase() || "hapus";
+  if (confirmText.trim().toLowerCase() !== expected) {
+    return {
+      ok: false,
+      error: `Konfirmasi tidak cocok. Ketik "${expected}" untuk menghapus akun secara permanen.`,
+    };
+  }
+
+  // Best-effort cleanup of stored receipt files in user's folder
+  try {
+    const pathsToRemove = new Set<string>();
+    const [{ data: listed }, { data: txReceipts }, { data: draftReceipts }] =
+      await Promise.all([
+        supabase.storage.from("receipts").list(user.id, { limit: 1000 }),
+        supabase
+          .from("transactions")
+          .select("receipt_path")
+          .eq("user_id", user.id)
+          .not("receipt_path", "is", null),
+        supabase
+          .from("telegram_pending_drafts")
+          .select("receipt_path")
+          .eq("user_id", user.id)
+          .not("receipt_path", "is", null),
+      ]);
+
+    for (const item of listed ?? []) {
+      if (item.name) pathsToRemove.add(`${user.id}/${item.name}`);
+    }
+    for (const row of txReceipts ?? []) {
+      if (typeof row.receipt_path === "string" && row.receipt_path.startsWith(`${user.id}/`)) {
+        pathsToRemove.add(row.receipt_path);
+      }
+    }
+    for (const row of draftReceipts ?? []) {
+      if (typeof row.receipt_path === "string" && row.receipt_path.startsWith(`${user.id}/`)) {
+        pathsToRemove.add(row.receipt_path);
+      }
+    }
+
+    if (pathsToRemove.size > 0) {
+      await supabase.storage.from("receipts").remove(Array.from(pathsToRemove));
+    }
+  } catch {
+    // Ignore storage cleanup errors so account deletion can still proceed
+  }
+
+  const { error: rpcError } = await supabase.rpc("rpc_delete_user_account");
+  if (rpcError) {
+    return { ok: false, error: rpcError.message };
+  }
+
+  try {
+    const client = await clerkClient();
+    await client.users.deleteUser(user.id);
+  } catch (clerkErr) {
+    const msg =
+      clerkErr instanceof Error
+        ? clerkErr.message
+        : "Gagal menghapus akun autentikasi Clerk.";
+    return {
+      ok: false,
+      error: `Data DompetKu sudah dihapus, tetapi akun login Clerk gagal dihapus: ${msg}`,
+    };
+  }
+
   revalidatePath("/", "layout");
   return { ok: true, data: undefined };
 }

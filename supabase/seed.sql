@@ -82,10 +82,12 @@ begin
 
   -- 3. Ensure profile exists
   insert into public.profiles (
-    id, full_name, currency, timezone, payday,
+    id, username, full_name, currency, timezone, payday,
     emergency_fund_months, target_needs_pct, target_wants_pct, target_savings_pct
   ) values (
-    v_uid, 'Pengguna DompetKu', 'IDR', 'Asia/Jakarta', 25, 6, 50, 30, 20
+    v_uid,
+    left('u_' || regexp_replace(lower(v_uid), '[^a-z0-9]', '', 'g'), 20),
+    'Pengguna DompetKu', 'IDR', 'Asia/Jakarta', 25, 6, 50, 30, 20
   )
   on conflict (id) do nothing;
 

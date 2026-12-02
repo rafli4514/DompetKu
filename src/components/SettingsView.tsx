@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useClerk, SignOutButton, Show } from "@clerk/nextjs";
 import {
+  AlertTriangle,
   Bot,
   Check,
   Cloud,
@@ -14,8 +16,10 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   Unplug,
   UserCog,
+  X,
 } from "lucide-react";
 import type { TelegramLinkCode } from "@/types/finance";
 import { ClerkUserAvatar } from "./ClerkUserAvatar";
@@ -29,7 +33,8 @@ const RATIO_PRESETS = [
 ] as const;
 
 export function SettingsView() {
-  const { openUserProfile } = useClerk();
+  const router = useRouter();
+  const { openUserProfile, signOut } = useClerk();
   const {
     mode,
     profile,
@@ -37,6 +42,7 @@ export function SettingsView() {
     privacyMode,
     togglePrivacyMode,
     saveProfile,
+    deleteUserAccount,
     generateTelegramCode,
     updateTelegramPrefs,
     unlinkTelegram,
@@ -44,6 +50,7 @@ export function SettingsView() {
     notify,
   } = useWorkspace();
 
+  const [username, setUsername] = useState(profile.username ?? "");
   const [fullName, setFullName] = useState(profile.full_name);
   const [timezone, setTimezone] = useState(profile.timezone);
   const [payday, setPayday] = useState(String(profile.payday));
@@ -58,6 +65,40 @@ export function SettingsView() {
   const [activeCode, setActiveCode] = useState<TelegramLinkCode | null>(null);
   const [generatingCode, setGeneratingCode] = useState(false);
 
+  // Permanent account deletion state
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const [deletingUserAccount, setDeletingUserAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
+
+  const expectedDeleteKeyword = (profile.username ?? "").trim().toLowerCase() || "hapus";
+  const canConfirmUserDelete =
+    deleteConfirmInput.trim().toLowerCase() === expectedDeleteKeyword;
+
+  const handleDeleteUserAccount = async () => {
+    if (!canConfirmUserDelete || deletingUserAccount) return;
+    setDeletingUserAccount(true);
+    setDeleteAccountError(null);
+
+    const res = await deleteUserAccount(deleteConfirmInput);
+    if (!res.ok) {
+      setDeletingUserAccount(false);
+      setDeleteAccountError(res.error ?? "Gagal menghapus akun.");
+      return;
+    }
+
+    notify("Akun berhasil dihapus permanen.");
+    if (mode === "supabase") {
+      try {
+        await signOut({ redirectUrl: "/" });
+      } catch {
+        // Fallback client navigation below
+      }
+    }
+    router.replace("/");
+    router.refresh();
+  };
+
   const botUsername =
     process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "DompetKuBot";
 
@@ -65,8 +106,10 @@ export function SettingsView() {
   const nWants = Math.max(0, Math.min(100, Number(wantsPct) || 0));
   const nSavings = Math.max(0, Math.min(100, Number(savingsPct) || 0));
   const ratioSum = nNeeds + nWants + nSavings;
+  const normalizedUsername = username.trim().toLowerCase();
 
   const isDirty =
+    normalizedUsername !== profile.username ||
     fullName.trim() !== profile.full_name ||
     timezone !== profile.timezone ||
     (Number(payday) || 1) !== profile.payday ||
@@ -76,6 +119,7 @@ export function SettingsView() {
     nSavings !== profile.target_savings_pct;
 
   const handleReset = () => {
+    setUsername(profile.username);
     setFullName(profile.full_name);
     setTimezone(profile.timezone);
     setPayday(String(profile.payday));
@@ -89,6 +133,10 @@ export function SettingsView() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError(null);
+    if (!/^[a-z0-9_]{3,20}$/.test(normalizedUsername)) {
+      setError("Username harus 3–20 karakter (huruf kecil, angka, atau underscore _).");
+      return;
+    }
     if (ratioSum !== 100) {
       setError(`Total rasio saat ini ${ratioSum}%. Harus tepat 100%.`);
       return;
@@ -96,6 +144,7 @@ export function SettingsView() {
 
     setSaving(true);
     const res = await saveProfile({
+      username: normalizedUsername,
       full_name: fullName.trim(),
       timezone,
       payday: Math.min(28, Math.max(1, Number(payday) || 1)),
@@ -132,17 +181,17 @@ export function SettingsView() {
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            AKUN, PREFERENSI &amp; TARGET KEUANGAN
+          <p className="font-ui text-xs font-medium opacity-65">
+            Akun, preferensi &amp; target keuangan
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Pengaturan
           </h1>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.14em]">
+        <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-1.5 font-ui text-xs font-medium">
           <Cloud size={12} strokeWidth={1.5} aria-hidden="true" />
-          {mode === "supabase" ? "CLOUD SYNC AKTIF" : "MODE PREVIEW LOKAL"}
+          {mode === "supabase" ? "Cloud Sync Aktif" : "Mode Preview Lokal"}
         </span>
       </div>
 
@@ -151,18 +200,17 @@ export function SettingsView() {
         <div className="flex items-center gap-3.5 min-w-0">
           <ClerkUserAvatar />
           <div className="min-w-0">
-            <p className="font-mono-label text-[10px] uppercase tracking-[0.16em] flex items-center gap-1.5">
+            <p className="font-ui text-xs font-medium opacity-70 flex items-center gap-1.5">
               <ShieldCheck size={12} strokeWidth={1.5} aria-hidden="true" />
-              AKUN TERVERIFIKASI
+              Akun terverifikasi
             </p>
             <p className="mt-0.5 font-ui text-xl font-bold truncate">
               {profile.full_name || "Pengguna DompetKu"}
             </p>
-            {profile.email && (
-              <p className="font-mono-label text-[11px] truncate opacity-80">
-                {profile.email}
-              </p>
-            )}
+            <p className="font-mono-label text-[11px] truncate opacity-80">
+              @{profile.username}
+              {profile.email ? ` · ${profile.email}` : ""}
+            </p>
           </div>
         </div>
 
@@ -171,18 +219,18 @@ export function SettingsView() {
             <button
               type="button"
               onClick={() => openUserProfile()}
-              className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-xs font-medium text-ink-black hover:bg-eclipse-green transition-colors cursor-pointer"
             >
               <UserCog size={14} strokeWidth={1.5} aria-hidden="true" />
-              KELOLA AKUN
+              Kelola Akun
             </button>
             <SignOutButton redirectUrl="/">
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 rounded-[100px] border border-ink-black bg-ink-black px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] text-paper-white hover:bg-eclipse-green hover:text-ink-black transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-[100px] border border-ink-black bg-ink-black px-4 py-2 font-ui text-xs font-medium text-paper-white hover:bg-eclipse-green hover:text-ink-black transition-colors cursor-pointer"
               >
                 <LogOut size={13} strokeWidth={1.5} aria-hidden="true" />
-                KELUAR
+                Keluar
               </button>
             </SignOutButton>
           </div>
@@ -198,18 +246,18 @@ export function SettingsView() {
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.18em] flex items-center gap-1.5">
+              <p className="font-ui text-xs font-medium opacity-65 flex items-center gap-1.5">
                 <SlidersHorizontal size={12} strokeWidth={1.5} aria-hidden="true" />
-                PROFIL &amp; SIKLUS KEUANGAN
+                Profil &amp; siklus keuangan
               </p>
-              <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                PREFERENSI PROFIL
+              <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+                Preferensi Profil
               </h2>
             </div>
 
             {isDirty && (
-              <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-3 py-1 font-mono-label text-[10px] uppercase tracking-[0.12em] text-ink-black">
-                BELUM DISIMPAN
+              <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-3 py-1 font-ui text-xs font-medium text-ink-black">
+                Belum disimpan
               </span>
             )}
           </div>
@@ -226,10 +274,41 @@ export function SettingsView() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
-                htmlFor="set-name"
-                className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
+                htmlFor="set-username"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                NAMA TAMPILAN
+                Username (3–20 karakter)
+              </label>
+              <div className="relative mt-1.5 flex items-center">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-4 font-mono-label text-sm opacity-70"
+                >
+                  @
+                </span>
+                <input
+                  id="set-username"
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={20}
+                  pattern="[a-z0-9_]{3,20}"
+                  value={username}
+                  onChange={(e) =>
+                    setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
+                  }
+                  placeholder="username_kamu"
+                  className="w-full rounded-[25px] border border-ink-black bg-paper-white pl-9 pr-4 py-2.5 font-mono-label text-sm focus:outline-none focus:ring-2 focus:ring-ink-black"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-name"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Nama Tampilan
               </label>
               <input
                 id="set-name"
@@ -244,9 +323,9 @@ export function SettingsView() {
             <div>
               <label
                 htmlFor="set-tz"
-                className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                ZONA WAKTU
+                Zona Waktu
               </label>
               <select
                 id="set-tz"
@@ -263,9 +342,9 @@ export function SettingsView() {
             <div>
               <label
                 htmlFor="set-payday"
-                className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                TANGGAL GAJIAN (1–28)
+                Tanggal Gajian (1–28)
               </label>
               <input
                 id="set-payday"
@@ -281,9 +360,9 @@ export function SettingsView() {
             <div>
               <label
                 htmlFor="set-ef"
-                className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                TARGET DANA DARURAT (BULAN)
+                Target Dana Darurat (Bulan)
               </label>
               <input
                 id="set-ef"
@@ -301,28 +380,28 @@ export function SettingsView() {
           <div className="pt-5 border-t border-ink-black space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="font-mono-label text-[10px] uppercase tracking-[0.16em]">
-                  ALOKASI PENGELUARAN IDEAL
+                <p className="font-ui text-xs opacity-65">
+                  Alokasi pengeluaran ideal
                 </p>
-                <h3 className="mt-0.5 font-ui text-lg font-bold uppercase">
-                  TARGET RASIO 50 / 30 / 20
+                <h3 className="mt-0.5 font-display text-lg font-bold tracking-tight">
+                  Target Rasio 50 / 30 / 20
                 </h3>
               </div>
               <span
-                className={`rounded-[25px] border border-ink-black px-3 py-1 font-mono-label text-[11px] font-bold ${
+                className={`rounded-[25px] border border-ink-black px-3 py-1 font-ui text-xs font-bold ${
                   ratioSum === 100
                     ? "bg-eclipse-green text-ink-black"
                     : "bg-ink-black text-paper-white"
                 }`}
               >
-                TOTAL {ratioSum}%
+                Total {ratioSum}%
               </span>
             </div>
 
             {/* Quick Presets */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono-label text-[10px] uppercase tracking-[0.14em] opacity-75">
-                PRESET:
+              <span className="font-ui text-xs opacity-70">
+                Preset:
               </span>
               {RATIO_PRESETS.map((preset) => {
                 const active =
@@ -339,7 +418,7 @@ export function SettingsView() {
                       setSavingsPct(String(preset.savings));
                       setError(null);
                     }}
-                    className={`compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-mono-label text-[10px] uppercase transition-colors cursor-pointer ${
+                    className={`compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-ui text-xs font-medium transition-colors cursor-pointer ${
                       active
                         ? "bg-ink-black text-paper-white"
                         : "bg-paper-white text-ink-black hover:bg-eclipse-green"
@@ -374,10 +453,10 @@ export function SettingsView() {
               <div className="rounded-[25px] border border-ink-black p-3">
                 <label
                   htmlFor="pct-needs"
-                  className="flex items-center gap-1.5 font-mono-label text-[10px] uppercase tracking-[0.12em]"
+                  className="flex items-center gap-1.5 font-ui text-xs font-medium opacity-75"
                 >
                   <span className="inline-block h-2.5 w-2.5 rounded-full bg-ink-black border border-ink-black" />
-                  KEBUTUHAN (%)
+                  Kebutuhan (%)
                 </label>
                 <input
                   id="pct-needs"
@@ -393,10 +472,10 @@ export function SettingsView() {
               <div className="rounded-[25px] border border-ink-black p-3">
                 <label
                   htmlFor="pct-wants"
-                  className="flex items-center gap-1.5 font-mono-label text-[10px] uppercase tracking-[0.12em]"
+                  className="flex items-center gap-1.5 font-ui text-xs font-medium opacity-75"
                 >
                   <span className="inline-block h-2.5 w-2.5 rounded-full bg-paper-white border border-ink-black" />
-                  KEINGINAN (%)
+                  Keinginan (%)
                 </label>
                 <input
                   id="pct-wants"
@@ -412,10 +491,10 @@ export function SettingsView() {
               <div className="rounded-[25px] border border-ink-black p-3">
                 <label
                   htmlFor="pct-savings"
-                  className="flex items-center gap-1.5 font-mono-label text-[10px] uppercase tracking-[0.12em]"
+                  className="flex items-center gap-1.5 font-ui text-xs font-medium opacity-75"
                 >
                   <span className="inline-block h-2.5 w-2.5 rounded-full bg-eclipse-green border border-ink-black" />
-                  TABUNGAN (%)
+                  Tabungan (%)
                 </label>
                 <input
                   id="pct-savings"
@@ -435,19 +514,19 @@ export function SettingsView() {
               <button
                 type="button"
                 onClick={handleReset}
-                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-mono-label text-[11px] uppercase tracking-[0.12em] text-ink-black hover:bg-eclipse-green/40 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-xs font-medium text-ink-black hover:bg-eclipse-green/40 transition-colors cursor-pointer"
               >
                 <RotateCcw size={13} strokeWidth={1.5} aria-hidden="true" />
-                BATALKAN
+                Batalkan
               </button>
             )}
             <button
               type="submit"
               disabled={saving || !isDirty || ratioSum !== 100}
-              className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Check size={16} strokeWidth={1.75} aria-hidden="true" />
-              {saving ? "MENYIMPAN..." : "SIMPAN PENGATURAN"}
+              {saving ? "Menyimpan..." : "Simpan Pengaturan"}
             </button>
           </div>
         </form>
@@ -455,24 +534,24 @@ export function SettingsView() {
         {/* Appearance & Privacy Card */}
         <section className="w-full rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-5">
             <div>
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-                TAMPILAN &amp; PRIVASI
+              <p className="font-ui text-xs font-medium opacity-65">
+                Tampilan &amp; privasi
               </p>
-              <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                TEMA &amp; MODE WARNA
+              <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+                Tema &amp; Mode Warna
               </h2>
             </div>
 
             <div className="space-y-2.5">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.16em] opacity-80">
-                PILIH TEMA TAMPILAN
+              <p className="font-ui text-xs font-medium opacity-75">
+                Pilih tema tampilan
               </p>
               <ThemePaletteControl />
             </div>
 
             <div className="space-y-2.5 pt-4 border-t border-ink-black">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.16em] opacity-80">
-                MODE TERANG / GELAP
+              <p className="font-ui text-xs font-medium opacity-75">
+                Mode terang / gelap
               </p>
               <ThemeThreeStateControl />
             </div>
@@ -495,16 +574,16 @@ export function SettingsView() {
                     <Eye size={17} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
                   )}
                   <span className="min-w-0">
-                    <span className="block font-ui text-base font-bold uppercase leading-tight">
-                      PRIVACY MODE
+                    <span className="block font-ui text-base font-bold leading-tight">
+                      Mode Privasi
                     </span>
-                    <span className="block font-mono-label text-[10px] uppercase tracking-[0.1em] opacity-80">
+                    <span className="block font-ui text-xs opacity-75">
                       Sensor semua angka saldo (Rp ••••••)
                     </span>
                   </span>
                 </span>
-                <span className="shrink-0 rounded-[25px] border border-current px-2.5 py-0.5 font-mono-label text-[10px] uppercase">
-                  {privacyMode ? "ON" : "OFF"}
+                <span className="shrink-0 rounded-[25px] border border-current px-2.5 py-0.5 font-ui text-xs font-medium">
+                  {privacyMode ? "Aktif" : "Mati"}
                 </span>
               </button>
             </div>
@@ -514,22 +593,22 @@ export function SettingsView() {
         <section className="w-full rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="font-mono-label text-[10px] uppercase tracking-[0.18em] flex items-center gap-1.5">
+                <p className="font-ui text-xs font-medium opacity-65 flex items-center gap-1.5">
                   <Bot size={12} strokeWidth={1.5} aria-hidden="true" />
-                  OPSIONAL · OTOMASI CHAT
+                  Opsional · Otomasi chat
                 </p>
-                <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                  BOT TELEGRAM
+                <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+                  Bot Telegram
                 </h2>
               </div>
               <span
-                className={`rounded-[25px] border border-ink-black px-3 py-1 font-mono-label text-[10px] uppercase ${
+                className={`rounded-[25px] border border-ink-black px-3 py-1 font-ui text-xs font-medium ${
                   telegramLink
                     ? "bg-eclipse-green text-ink-black"
                     : "bg-paper-white text-ink-black"
                 }`}
               >
-                {telegramLink ? `@${telegramLink.telegram_username || "TERTAUT"}` : "BELUM TERTAUT"}
+                {telegramLink ? `@${telegramLink.telegram_username || "tertaut"}` : "Belum tertaut"}
               </span>
             </div>
 
@@ -544,27 +623,27 @@ export function SettingsView() {
                     type="button"
                     disabled={generatingCode}
                     onClick={() => void handleGenerateCode()}
-                    className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
                   >
                     <KeyRound size={15} strokeWidth={1.5} aria-hidden="true" />
-                    {generatingCode ? "MEMBUAT KODE..." : "BUAT KODE TAUTAN"}
+                    {generatingCode ? "Membuat kode..." : "Buat Kode Tautan"}
                   </button>
 
                   {mode === "preview" && (
                     <button
                       type="button"
                       onClick={() => simulatePreviewTelegramLink("teman_dompetku")}
-                      className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-mono-label text-[10px] uppercase hover:bg-eclipse-green/40 cursor-pointer"
+                      className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-xs font-medium hover:bg-eclipse-green/40 cursor-pointer"
                     >
-                      SIMULASI TERTAUT
+                      Simulasi Tertaut
                     </button>
                   )}
                 </div>
 
                 {activeCode && (
                   <div className="rounded-[25px] border-2 border-ink-black bg-paper-white p-4 space-y-2.5">
-                    <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-                      KODE SEKALI PAKAI (BERLAKU 10 MENIT)
+                    <p className="font-ui text-xs font-medium opacity-75">
+                      Kode sekali pakai (berlaku 10 menit)
                     </p>
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2.5">
                       <code className="font-mono-label text-lg font-bold tracking-[0.16em]">
@@ -573,9 +652,9 @@ export function SettingsView() {
                       <button
                         type="button"
                         onClick={() => void copyCommand(`/link ${activeCode.code}`)}
-                        className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1 font-mono-label text-[10px] uppercase cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1 font-ui text-xs font-medium cursor-pointer"
                       >
-                        <Copy size={12} strokeWidth={1.5} aria-hidden="true" /> SALIN
+                        <Copy size={12} strokeWidth={1.5} aria-hidden="true" /> Salin
                       </button>
                     </div>
                     <p className="font-ui text-sm">
@@ -586,8 +665,8 @@ export function SettingsView() {
               </div>
             ) : (
               <div className="space-y-3 pt-3 border-t border-ink-black">
-                <p className="font-mono-label text-[10px] uppercase tracking-[0.16em]">
-                  NOTIFIKASI OTOMATIS
+                <p className="font-ui text-xs font-semibold opacity-75">
+                  Notifikasi otomatis
                 </p>
 
                 <div className="space-y-2">
@@ -632,15 +711,163 @@ export function SettingsView() {
                 <button
                   type="button"
                   onClick={() => void unlinkTelegram()}
-                  className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-ink-black text-paper-white px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.1em] hover:bg-eclipse-green hover:text-ink-black transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-ink-black text-paper-white px-4 py-2 font-ui text-xs font-medium hover:bg-eclipse-green hover:text-ink-black transition-colors cursor-pointer"
                 >
                   <Unplug size={13} strokeWidth={1.5} aria-hidden="true" />
-                  PUTUSKAN TAUTAN
+                  Putuskan Tautan
                 </button>
               </div>
             )}
           </section>
+
+          {/* Danger Zone: Permanent User Account Deletion */}
+          <section className="rounded-[25px] border border-dashed border-ink-black bg-paper-white p-5 sm:p-7 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Zona bahaya
+                </p>
+                <h2 className="mt-1 font-display text-3xl font-light">
+                  Hapus Akun Permanen
+                </h2>
+              </div>
+              <AlertTriangle
+                size={22}
+                strokeWidth={1.5}
+                className="shrink-0 mt-1"
+                aria-hidden="true"
+              />
+            </div>
+
+            <p className="font-ui text-sm sm:text-base leading-relaxed opacity-85">
+              {mode === "supabase"
+                ? "Menghapus akun akan menghapus permanen profil, seluruh dompet & transaksi, anggaran, target tabungan, investasi, utang/piutang, tautan Telegram, foto struk, serta akun login Clerk kamu. Aksi ini tidak bisa dibatalkan."
+                : "Di mode preview lokal, aksi ini akan menghapus seluruh data simulasi yang tersimpan di browser dan mengembalikan kamu ke halaman awal."}
+            </p>
+
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmInput("");
+                  setDeleteAccountError(null);
+                  setShowDeleteAccountModal(true);
+                }}
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-ink-black px-5 py-2.5 font-ui text-xs font-semibold text-paper-white hover:bg-eclipse-green hover:text-ink-black transition-colors cursor-pointer"
+              >
+                <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                Hapus Akun Saya
+              </button>
+            </div>
+          </section>
       </div>
+
+      {/* Permanent Delete User Account Confirmation Modal */}
+      {showDeleteAccountModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-user-account-title"
+          onClick={() => {
+            if (!deletingUserAccount) setShowDeleteAccountModal(false);
+          }}
+        >
+          <div
+            className="w-full sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border border-ink-black bg-paper-white p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 text-ink-black space-y-4 sm:space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-black bg-ink-black text-paper-white">
+                  <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-ui text-xs font-medium opacity-65">
+                    Konfirmasi permanen
+                  </p>
+                  <h2
+                    id="delete-user-account-title"
+                    className="font-display text-2xl font-light leading-tight"
+                  >
+                    Hapus Akun DompetKu?
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingUserAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                aria-label="Tutup dialog hapus akun"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
+              >
+                <X size={15} strokeWidth={1.5} />
+              </button>
+            </div>
+
+            <div className="rounded-[20px] border border-ink-black bg-eclipse-green/30 p-4 space-y-1.5">
+              <p className="font-ui text-sm font-bold">
+                Semua data kamu akan dihapus permanen dan tidak bisa dipulihkan:
+              </p>
+              <p className="font-ui text-xs leading-relaxed opacity-90">
+                Profil (@{profile.username}), seluruh dompet/rekening, riwayat transaksi,
+                anggaran, target, wishlist, portofolio investasi, utang/piutang, aturan
+                rutin, foto struk, dan tautan bot Telegram.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="confirm-delete-user-input"
+                className="font-ui text-xs font-medium"
+              >
+                Ketik{" "}
+                <span className="rounded bg-ink-black px-1.5 py-0.5 font-mono-label text-paper-white">
+                  {expectedDeleteKeyword}
+                </span>{" "}
+                untuk konfirmasi
+              </label>
+              <input
+                id="confirm-delete-user-input"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={deleteConfirmInput}
+                onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                placeholder={expectedDeleteKeyword}
+                className="mt-2 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-mono-label text-sm"
+              />
+            </div>
+
+            {deleteAccountError && (
+              <p className="rounded-[18px] border border-ink-black bg-ink-black px-3.5 py-2 font-ui text-xs text-paper-white">
+                {deleteAccountError}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingUserAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 sm:py-2 font-ui text-xs font-medium cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={!canConfirmUserDelete || deletingUserAccount}
+                onClick={() => void handleDeleteUserAccount()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-ink-black px-5 py-2.5 sm:py-2 font-ui text-xs font-semibold text-paper-white hover:bg-eclipse-green hover:text-ink-black disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
+                {deletingUserAccount ? "Menghapus akun..." : "Ya, Hapus Permanen"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

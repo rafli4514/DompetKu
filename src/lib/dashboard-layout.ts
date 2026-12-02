@@ -18,7 +18,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "net_worth_kpi",
     title: "Ringkasan Utama",
-    eyebrow: "KPI UTAMA",
+    eyebrow: "KPI Utama",
     description: "Net worth, pemasukan bulan ini, pengeluaran bulan ini, dan saldo likuid.",
     allowedSizes: ["lg", "full"],
     defaultSize: "full",
@@ -26,7 +26,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "quick_add_ai",
     title: "Quick-Add AI & Scan Struk",
-    eyebrow: "CATAT CEPAT",
+    eyebrow: "Catat Cepat",
     description: "Ketik kalimat bebas atau foto struk/QRIS → otomatis terisi untuk konfirmasi 1 klik.",
     allowedSizes: ["md", "lg", "full"],
     defaultSize: "full",
@@ -34,16 +34,25 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "cashflow_chart",
     title: "Grafik Pemasukan vs Pengeluaran",
-    eyebrow: "ARUS KAS",
+    eyebrow: "Arus Kas",
     description:
       "Multi-grafik (Time Series, Batang, Garis, Kombinasi) dengan rentang Harian, Mingguan, Bulanan (6/12 bln) & filter Pemasukan/Pengeluaran/Selisih.",
     allowedSizes: ["md", "lg", "full"],
     defaultSize: "full",
   },
   {
+    id: "expense_category_bar",
+    title: "Diagram Batang Pengeluaran per Kategori",
+    eyebrow: "Per Kategori",
+    description:
+      "Diagram batang vertikal/horizontal pengeluaran pada setiap kategori lengkap dengan rata-rata, filter 50/30/20, dan perbandingan budget.",
+    allowedSizes: ["md", "lg", "full"],
+    defaultSize: "full",
+  },
+  {
     id: "category_donut",
     title: "Rincian Pengeluaran & Pemasukan",
-    eyebrow: "POS KATEGORI",
+    eyebrow: "Pos Kategori",
     description:
       "Grafik Donut & Batang Horizontal untuk rincian Pengeluaran dan Pemasukan per kategori. Klik untuk detail.",
     allowedSizes: ["md", "lg", "full"],
@@ -52,7 +61,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "recent_transactions",
     title: "Transaksi Terbaru",
-    eyebrow: "BUKU KAS",
+    eyebrow: "Buku Kas",
     description: "Daftar mutasi terakhir lengkap dengan shortcut ke buku kas.",
     allowedSizes: ["md", "lg", "full"],
     defaultSize: "lg",
@@ -60,7 +69,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "accounts_strip",
     title: "Akun & Kartu Kredit",
-    eyebrow: "DOMPET AKTIF",
+    eyebrow: "Dompet Aktif",
     description: "Ringkasan saldo bank, e-wallet, dan utilisasi limit kartu kredit.",
     allowedSizes: ["sm", "md", "lg", "full"],
     defaultSize: "sm",
@@ -68,7 +77,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "top_spending",
     title: "Top Spending Driver",
-    eyebrow: "ANALISIS DAMPAK",
+    eyebrow: "Analisis Dampak",
     description: "3 kategori pengeluaran paling berpengaruh terhadap total belanja.",
     allowedSizes: ["sm", "md", "lg"],
     defaultSize: "md",
@@ -76,7 +85,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "health_score",
     title: "Skor Kesehatan & 50/30/20",
-    eyebrow: "PANDUAN KEUANGAN",
+    eyebrow: "Panduan Keuangan",
     description: "Evaluasi rasio Needs / Wants / Savings vs target + skor 0–100.",
     allowedSizes: ["md", "lg"],
     defaultSize: "md",
@@ -84,7 +93,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "emergency_fund",
     title: "Progres Dana Darurat",
-    eyebrow: "PROTEKSI",
+    eyebrow: "Proteksi",
     description: "Status kecukupan bulan hidup aman & progres menuju target darurat.",
     allowedSizes: ["sm", "md"],
     defaultSize: "sm",
@@ -92,7 +101,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "goals_progress",
     title: "Goal Menabung Aktif",
-    eyebrow: "TARGET IMPIAN",
+    eyebrow: "Target Impian",
     description: "Progres tujuan menabung prioritas lengkap dengan sisa kebutuhan.",
     allowedSizes: ["sm", "md", "lg"],
     defaultSize: "md",
@@ -100,7 +109,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "debts_summary",
     title: "Utang & Piutang Terdekat",
-    eyebrow: "KEWAJIBAN & TAGIHAN",
+    eyebrow: "Kewajiban & Tagihan",
     description: "Posisi utang/piutang aktif dan item jatuh tempo terdekat.",
     allowedSizes: ["sm", "md"],
     defaultSize: "sm",
@@ -108,7 +117,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "finance_notes",
     title: "Catatan Keuangan Cepat",
-    eyebrow: "BLOK NOTION",
+    eyebrow: "Catatan Bebas",
     description: "Catat rencana belanja, target mingguan, atau pengingat pribadi.",
     allowedSizes: ["sm", "md", "lg"],
     defaultSize: "sm",
@@ -116,7 +125,7 @@ export const WIDGET_CATALOG: WidgetMeta[] = [
   {
     id: "mini_calendar",
     title: "Kalender Mini & Jatuh Tempo",
-    eyebrow: "JADWAL BULAN INI",
+    eyebrow: "Jadwal Bulan Ini",
     description: "Ringkasan tanggal jatuh tempo kartu kredit, utang & tagihan berulang.",
     allowedSizes: ["sm", "md", "lg"],
     defaultSize: "md",
@@ -131,16 +140,17 @@ export const DEFAULT_DASHBOARD_LAYOUT: DashboardLayoutData = {
     { id: "net_worth_kpi", visible: true, size: "full", order: 0 },
     { id: "quick_add_ai", visible: true, size: "full", order: 1 },
     { id: "cashflow_chart", visible: true, size: "full", order: 2 },
-    { id: "category_donut", visible: true, size: "full", order: 3 },
-    { id: "recent_transactions", visible: true, size: "lg", order: 4 },
-    { id: "accounts_strip", visible: true, size: "sm", order: 5 },
-    { id: "top_spending", visible: false, size: "md", order: 6 },
-    { id: "health_score", visible: false, size: "md", order: 7 },
-    { id: "emergency_fund", visible: false, size: "sm", order: 8 },
-    { id: "goals_progress", visible: false, size: "md", order: 9 },
-    { id: "debts_summary", visible: false, size: "sm", order: 10 },
-    { id: "finance_notes", visible: false, size: "sm", order: 11 },
-    { id: "mini_calendar", visible: false, size: "md", order: 12 },
+    { id: "expense_category_bar", visible: true, size: "full", order: 3 },
+    { id: "category_donut", visible: true, size: "full", order: 4 },
+    { id: "recent_transactions", visible: true, size: "lg", order: 5 },
+    { id: "accounts_strip", visible: true, size: "sm", order: 6 },
+    { id: "top_spending", visible: false, size: "md", order: 7 },
+    { id: "health_score", visible: false, size: "md", order: 8 },
+    { id: "emergency_fund", visible: false, size: "sm", order: 9 },
+    { id: "goals_progress", visible: false, size: "md", order: 10 },
+    { id: "debts_summary", visible: false, size: "sm", order: 11 },
+    { id: "finance_notes", visible: false, size: "sm", order: 12 },
+    { id: "mini_calendar", visible: false, size: "md", order: 13 },
   ],
   quickNote:
     "Target bulan ini:\n- Batasi jajan kopi maksimal Rp 300rb\n- Bayar tagihan CC sebelum tanggal 25\n- Sisihkan 20% gaji ke Dana Darurat & Reksa Dana",
@@ -205,12 +215,12 @@ export function sanitizeDashboardLayout(input: unknown): DashboardLayoutData {
 export function sizeToColSpan(size: WidgetSize): string {
   switch (size) {
     case "sm":
-      return "lg:col-span-4 md:col-span-6 col-span-1";
+      return "col-span-1 md:col-span-5 lg:col-span-4";
     case "md":
-      return "lg:col-span-6 md:col-span-6 col-span-1";
+      return "col-span-1 md:col-span-6 lg:col-span-6";
     case "lg":
-      return "lg:col-span-8 md:col-span-6 col-span-1";
+      return "col-span-1 md:col-span-7 lg:col-span-8";
     case "full":
-      return "lg:col-span-12 md:col-span-6 col-span-1";
+      return "col-span-1 md:col-span-12 lg:col-span-12";
   }
 }

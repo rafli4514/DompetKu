@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Moon,
   PieChart,
+  Plus,
   Repeat,
   Search,
   Settings,
@@ -35,9 +36,11 @@ interface CommandItem {
 export function CommandPalette({
   open,
   onClose,
+  onOpenQuickRecord,
 }: {
   open: boolean;
   onClose: () => void;
+  onOpenQuickRecord?: () => void;
 }) {
   const router = useRouter();
   const { privacyMode, togglePrivacyMode, accounts, formatMoney } = useWorkspace();
@@ -67,10 +70,26 @@ export function CommandPalette({
     };
 
     const base: CommandItem[] = [
+      ...(onOpenQuickRecord
+        ? [
+            {
+              id: "act-quick-record",
+              label: "Catat Transaksi Cepat (Manual / AI / Struk)",
+              group: "Aksi Cepat",
+              keywords:
+                "catat tambah transaksi pemasukan pengeluaran transfer struk ai cepat",
+              icon: Plus,
+              run: () => {
+                onClose();
+                onOpenQuickRecord();
+              },
+            },
+          ]
+        : []),
       {
         id: "go-dashboard",
         label: "Buka Dashboard Modular",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "dashboard home ringkasan net worth widget notion",
         icon: LayoutDashboard,
         run: nav("/dashboard"),
@@ -78,7 +97,7 @@ export function CommandPalette({
       {
         id: "go-accounts",
         label: "Buka Multi-Akun, E-Wallet & Kartu Kredit",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "akun dompet bank ewallet gopay ovo dana kartu kredit cc",
         icon: Wallet,
         run: nav("/accounts"),
@@ -86,7 +105,7 @@ export function CommandPalette({
       {
         id: "go-transactions",
         label: "Buka Buku Kas & Catat Transaksi",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "transaksi pemasukan pengeluaran transfer catat",
         icon: ArrowLeftRight,
         run: nav("/transactions"),
@@ -94,7 +113,7 @@ export function CommandPalette({
       {
         id: "go-calendar",
         label: "Buka Kalender Keuangan & Grafik",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "kalender grafik chart analitik pengeluaran",
         icon: Calendar,
         run: nav("/calendar"),
@@ -102,7 +121,7 @@ export function CommandPalette({
       {
         id: "go-budgets",
         label: "Buka Budget Bulanan & Kategori",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "budget anggaran kategori kustom 50 30 20",
         icon: PieChart,
         run: nav("/budgets"),
@@ -110,7 +129,7 @@ export function CommandPalette({
       {
         id: "go-investments",
         label: "Buka Portofolio Investasi & Pantau Harga Live",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "investasi saham kripto emas reksadana bbca btc api pasar harga live",
         icon: TrendingUp,
         run: nav("/investments"),
@@ -118,7 +137,7 @@ export function CommandPalette({
       {
         id: "go-planning",
         label: "Buka Dana Darurat, Goal & Wishlist Kanban",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "rencana planning dana darurat goal menabung wishlist kanban",
         icon: Target,
         run: nav("/planning"),
@@ -126,7 +145,7 @@ export function CommandPalette({
       {
         id: "go-debts",
         label: "Buka Utang, Piutang & Cicilan",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "utang piutang pinjaman cicilan split bill patungan",
         icon: HandCoins,
         run: nav("/debts"),
@@ -134,7 +153,7 @@ export function CommandPalette({
       {
         id: "go-recurring",
         label: "Buka Jadwal Transaksi Berulang",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "berulang recurring langganan gaji kos listrik",
         icon: Repeat,
         run: nav("/recurring"),
@@ -142,7 +161,7 @@ export function CommandPalette({
       {
         id: "go-settings",
         label: "Buka Pengaturan Profil & Siklus",
-        group: "NAVIGASI",
+        group: "Navigasi",
         keywords: "pengaturan settings profil payday zona waktu",
         icon: Settings,
         run: nav("/settings"),
@@ -150,7 +169,7 @@ export function CommandPalette({
       {
         id: "act-theme",
         label: "Ganti Tema Terang / Gelap (Dark Mode)",
-        group: "AKSI CEPAT",
+        group: "Aksi Cepat",
         keywords: "dark mode light mode tema gelap terang malam",
         icon: Moon,
         run: () => {
@@ -163,7 +182,7 @@ export function CommandPalette({
         label: privacyMode
           ? "Matikan Privacy Mode (Tampilkan Nominal)"
           : "Aktifkan Privacy Mode (Sensor Nominal)",
-        group: "AKSI CEPAT",
+        group: "Aksi Cepat",
         keywords: "privacy sensor blur hide nominal saldo",
         icon: privacyMode ? Eye : EyeOff,
         run: () => {
@@ -174,7 +193,7 @@ export function CommandPalette({
       {
         id: "act-csv",
         label: "Unduh Export CSV Transaksi",
-        group: "AKSI CEPAT",
+        group: "Aksi Cepat",
         keywords: "export csv download excel laporan",
         icon: Download,
         run: () => {
@@ -195,14 +214,14 @@ export function CommandPalette({
       .map((acc) => ({
         id: `acc-${acc.id}`,
         label: `${acc.name} — ${formatMoney(acc.balance)}`,
-        group: "AKUN AKTIF",
+        group: "Akun Aktif",
         keywords: `${acc.name} ${acc.type}`,
         icon: Wallet,
         run: nav(`/transactions?accountId=${acc.id}`),
       }));
 
     return [...base, ...accountItems];
-  }, [accounts, formatMoney, onClose, privacyMode, router, togglePrivacyMode]);
+  }, [accounts, formatMoney, onClose, onOpenQuickRecord, privacyMode, router, togglePrivacyMode]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -222,34 +241,34 @@ export function CommandPalette({
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette DompetKu"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink-black/60 px-4 pt-20"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-ink-black/60 px-3 sm:px-4 pt-4 sm:pt-20 pb-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-[25px] border-2 border-ink-black bg-paper-white overflow-hidden"
+        className="w-full max-w-xl max-h-[82dvh] flex flex-col rounded-[25px] border-2 border-ink-black bg-paper-white overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-ink-black px-5 py-4">
-          <Search size={18} strokeWidth={1.5} />
+        <div className="flex items-center gap-2.5 sm:gap-3 border-b border-ink-black px-4 sm:px-5 py-3.5 sm:py-4 shrink-0">
+          <Search size={18} strokeWidth={1.5} className="shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari halaman, akun, atau aksi cepat..."
-            className="w-full bg-paper-white font-ui text-lg text-ink-black placeholder:text-ink-black/50 focus:outline-none"
+            className="w-full min-w-0 bg-paper-white font-ui text-base sm:text-lg text-ink-black placeholder:text-ink-black/50 focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup Command Palette"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
+            className="compact-chip-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
           >
             <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 
-        <div className="max-h-[380px] overflow-y-auto p-3">
+        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3">
           {filtered.length === 0 ? (
             <p className="py-10 text-center font-ui text-base text-ink-black">
               Tidak ditemukan perintah untuk &ldquo;{query}&rdquo;.
@@ -271,7 +290,7 @@ export function CommandPalette({
                           {item.label}
                         </span>
                       </span>
-                      <span className="font-mono-label text-[10px] uppercase tracking-[0.18em] text-ink-black">
+                      <span className="font-ui text-xs font-medium opacity-65 text-ink-black">
                         {item.group}
                       </span>
                     </button>
@@ -282,9 +301,9 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-ink-black px-5 py-2.5 font-mono-label text-[11px] uppercase tracking-[0.16em]">
-          <span>DOMPETKU COMMANDS</span>
-          <span>ESC UNTUK TUTUP</span>
+        <div className="flex items-center justify-between border-t border-ink-black px-5 py-2.5 font-ui text-xs text-ink-black/70">
+          <span>Perintah DompetKu</span>
+          <span>Tekan Esc untuk tutup</span>
         </div>
       </div>
     </div>

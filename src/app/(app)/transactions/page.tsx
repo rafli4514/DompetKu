@@ -11,8 +11,8 @@ export default function TransactionsPage() {
   return (
     <ProtectedPage
       fallback={
-        <div className="rounded-[25px] border border-ink-black p-12 text-center font-mono-label text-xs uppercase tracking-[0.2em]">
-          MEMUAT BUKU KAS...
+        <div className="rounded-[25px] border border-ink-black p-12 text-center font-ui text-sm opacity-70">
+          Memuat buku kas...
         </div>
       }
     >

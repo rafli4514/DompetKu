@@ -103,8 +103,8 @@ export function RecurringView() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            JADWAL TAGIHAN &amp; PEMASUKAN RUTIN
+          <p className="font-ui text-xs font-medium opacity-65">
+            Jadwal tagihan &amp; pemasukan rutin
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Transaksi Berulang
@@ -114,34 +114,34 @@ export function RecurringView() {
         <button
           type="button"
           onClick={() => setShowForm((prev) => !prev)}
-          className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
+          className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
         >
           {showForm ? <X size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.75} />}
-          {showForm ? "TUTUP FORM" : "TAMBAH JADWAL"}
+          {showForm ? "Tutup Form" : "Tambah Jadwal"}
         </button>
       </div>
 
       {/* Compact Summary Strip (2+1 on mobile, 3-col on sm+) */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="col-span-2 sm:col-span-1 rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            TAGIHAN RUTIN / BLN
+          <p className="font-ui text-xs font-medium opacity-75">
+            Tagihan Rutin / bln
           </p>
           <p className="mt-1.5 font-ui text-2xl sm:text-3xl font-bold leading-none break-words">
             -{formatMoney(monthlySummary.exp)}
           </p>
         </div>
         <div className="rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            MASUK RUTIN / BLN
+          <p className="font-ui text-xs font-medium opacity-80">
+            Masuk Rutin / bln
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             +{formatMoney(monthlySummary.inc)}
           </p>
         </div>
         <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            JADWAL AKTIF
+          <p className="font-ui text-xs font-medium opacity-70">
+            Jadwal Aktif
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none">
             {monthlySummary.activeCount} / {recurringRules.length}
@@ -155,14 +155,14 @@ export function RecurringView() {
         onSubmit={handleCreate}
         className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 sm:p-6 space-y-4"
       >
-        <p className="font-mono-label text-xs uppercase tracking-[0.18em]">
-          TAMBAH JADWAL RUTIN (KOS, LISTRIK, LANGGANAN, GAJI)
+        <p className="font-ui text-sm font-semibold">
+          Tambah jadwal rutin (kos, listrik, langganan, gaji)
         </p>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              NAMA JADWAL
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Nama Jadwal
             </label>
             <input
               type="text"
@@ -175,8 +175,8 @@ export function RecurringView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              JENIS
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Jenis
             </label>
             <select
               value={type}
@@ -196,8 +196,8 @@ export function RecurringView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              NOMINAL (IDR)
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Nominal (IDR)
             </label>
             <RupiahInput
               required
@@ -211,8 +211,8 @@ export function RecurringView() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4 items-end">
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              AKUN
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Akun
             </label>
             <select
               value={accountId}
@@ -228,8 +228,8 @@ export function RecurringView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              KATEGORI
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Kategori
             </label>
             <select
               value={categoryId}
@@ -245,8 +245,8 @@ export function RecurringView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              FREKUENSI
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Frekuensi
             </label>
             <select
               value={frequency}
@@ -261,8 +261,8 @@ export function RecurringView() {
           </div>
 
           <div>
-            <label className="block font-mono-label text-xs uppercase">
-              TANGGAL EKSEKUSI BERIKUTNYA
+            <label className="block font-ui text-xs font-medium opacity-75">
+              Tanggal Eksekusi Berikutnya
             </label>
             <input
               type="date"
@@ -287,9 +287,9 @@ export function RecurringView() {
 
           <button
             type="submit"
-            className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm sm:text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+            className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer"
           >
-            <Plus size={16} strokeWidth={1.75} /> SIMPAN JADWAL
+            <Plus size={16} strokeWidth={1.75} /> Simpan Jadwal
           </button>
         </div>
       </form>
@@ -314,7 +314,7 @@ export function RecurringView() {
             >
               <div className="min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-3 py-0.5 font-mono-label text-[10px] uppercase">
+                  <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-3 py-0.5 font-ui text-[11px] font-medium">
                     {FREQUENCY_LABELS[rule.frequency]}
                   </span>
                   <button
@@ -334,11 +334,11 @@ export function RecurringView() {
                   {rule.type === "income" ? "+" : "-"}
                   {formatMoney(rule.amount)}
                 </p>
-                <p className="mt-1.5 font-mono-label text-[10px] sm:text-[11px] uppercase truncate">
-                  AKUN: {accMap.get(rule.account_id) ?? "-"}
+                <p className="mt-1.5 font-ui text-xs opacity-75 truncate">
+                  Akun: {accMap.get(rule.account_id) ?? "-"}
                 </p>
-                <p className="mt-0.5 font-mono-label text-[10px] sm:text-[11px] uppercase">
-                  BERIKUTNYA: {formatShortDate(rule.next_run_date)}
+                <p className="mt-0.5 font-ui text-xs opacity-75">
+                  Berikutnya: {formatShortDate(rule.next_run_date)}
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -349,11 +349,11 @@ export function RecurringView() {
                         auto_create: !rule.auto_create,
                       })
                     }
-                    className={`compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-mono-label text-[10px] uppercase cursor-pointer ${
+                    className={`compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-ui text-[11px] font-medium cursor-pointer ${
                       rule.auto_create ? "bg-ink-black text-paper-white" : "bg-paper-white"
                     }`}
                   >
-                    {rule.auto_create ? "AUTO-CATAT ON" : "KONFIRMASI MANUAL"}
+                    {rule.auto_create ? "Auto-catat aktif" : "Konfirmasi manual"}
                   </button>
 
                   <button
@@ -363,9 +363,9 @@ export function RecurringView() {
                         is_active: !rule.is_active,
                       })
                     }
-                    className="compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-mono-label text-[10px] uppercase cursor-pointer hover:bg-eclipse-green"
+                    className="compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-ui text-[11px] font-medium cursor-pointer hover:bg-eclipse-green"
                   >
-                    {rule.is_active ? "JEDA" : "AKTIFKAN"}
+                    {rule.is_active ? "Jeda" : "Aktifkan"}
                   </button>
                 </div>
               </div>
@@ -373,9 +373,9 @@ export function RecurringView() {
               <button
                 type="button"
                 onClick={() => void executeRecurringNow(rule.id)}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 font-ui text-sm sm:text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 font-ui text-sm font-semibold cursor-pointer"
               >
-                <Play size={14} strokeWidth={1.75} /> CATAT SEKARANG
+                <Play size={14} strokeWidth={1.75} /> Catat Sekarang
               </button>
             </article>
           ))}

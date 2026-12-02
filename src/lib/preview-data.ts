@@ -5,6 +5,7 @@ export const PREVIEW_WORKSPACE: WorkspaceSnapshot = {
   mode: "preview",
   profile: {
     id: "preview-user",
+    username: "rafliaulia",
     full_name: "Rafli Aulia",
     email: "preview@dompetku.local",
     currency: "IDR",

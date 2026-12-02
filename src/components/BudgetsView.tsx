@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { computeMonthlyAnalytics, toLocalDateKey } from "@/lib/analytics";
 import {
   BUDGET_GROUP_LABELS,
   type BudgetGroup,
   type CategoryType,
 } from "@/types/finance";
+import { DynamicExpenseByCategoryBarChart } from "./DynamicCharts";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -53,6 +54,11 @@ export function BudgetsView() {
     [categories]
   );
 
+  const catMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
   const spentMap = useMemo(
     () => new Map(analytics.categoryBreakdown.map((c) => [c.categoryId, c.amount])),
     [analytics.categoryBreakdown]
@@ -69,6 +75,9 @@ export function BudgetsView() {
   // Budget form state
   const [budgetCatId, setBudgetCatId] = useState(expenseCategories[0]?.id ?? "");
   const [budgetLimit, setBudgetLimit] = useState("");
+  const resolvedBudgetCatId = expenseCategories.some((c) => c.id === budgetCatId)
+    ? budgetCatId
+    : (expenseCategories[0]?.id ?? "");
 
   // Category form state
   const [catName, setCatName] = useState("");
@@ -76,18 +85,38 @@ export function BudgetsView() {
   const [catGroup, setCatGroup] = useState<BudgetGroup>("wants");
   const [catError, setCatError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!showForm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowForm(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showForm]);
+
   const totalBudgetLimit = monthBudgets.reduce((acc, b) => acc + b.limit_amount, 0);
   const totalBudgetSpent = monthBudgets.reduce(
     (acc, b) => acc + (spentMap.get(b.category_id) ?? 0),
     0
   );
+  const overallBudgetPct =
+    totalBudgetLimit > 0
+      ? Math.round((totalBudgetSpent / totalBudgetLimit) * 100)
+      : 0;
+
+  const openEditBudget = (categoryId: string, currentLimit: number) => {
+    setBudgetCatId(categoryId);
+    setBudgetLimit(String(currentLimit));
+    setTab("budgets");
+    setShowForm(true);
+  };
 
   const handleSaveBudget = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const limitNum = Math.round(Number(budgetLimit.replace(/[^\d]/g, "")));
-    if (!budgetCatId || limitNum <= 0) return;
+    if (!resolvedBudgetCatId || limitNum <= 0) return;
     await saveBudget({
-      category_id: budgetCatId,
+      category_id: resolvedBudgetCatId,
       period_month: periodFirst,
       limit_amount: limitNum,
     });
@@ -117,8 +146,8 @@ export function BudgetsView() {
       {/* Compact Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            ANGGARAN ({activeMonth}) &amp; KATEGORI 50/30/20
+          <p className="font-ui text-xs font-medium opacity-65">
+            Anggaran ({activeMonth}) &amp; kategori 50/30/20
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Budget &amp; Kategori
@@ -127,15 +156,21 @@ export function BudgetsView() {
 
         <button
           type="button"
-          onClick={() => setShowForm((prev) => !prev)}
-          className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
+          onClick={() => {
+            if (!showForm) {
+              setBudgetLimit("");
+              setCatError(null);
+            }
+            setShowForm((prev) => !prev);
+          }}
+          className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
         >
           {showForm ? <X size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.75} />}
           {showForm
-            ? "TUTUP FORM"
+            ? "Tutup Form"
             : tab === "budgets"
-              ? "ATUR BUDGET"
-              : "TAMBAH KATEGORI"}
+              ? "Atur Budget"
+              : "Tambah Kategori"}
         </button>
       </div>
 
@@ -149,13 +184,13 @@ export function BudgetsView() {
             setTab("budgets");
             setShowForm(false);
           }}
-          className={`rounded-[25px] border border-ink-black px-3 sm:px-4 py-2 font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.1em] cursor-pointer transition-colors ${
+          className={`rounded-[25px] border border-ink-black px-3 sm:px-4 py-2 font-ui text-xs font-medium cursor-pointer transition-colors ${
             tab === "budgets"
               ? "bg-eclipse-green text-ink-black font-bold"
               : "bg-paper-white text-ink-black hover:bg-eclipse-green/35"
           }`}
         >
-          BUDGET ({monthBudgets.length})
+          Budget ({monthBudgets.length})
         </button>
         <button
           type="button"
@@ -165,111 +200,81 @@ export function BudgetsView() {
             setTab("categories");
             setShowForm(false);
           }}
-          className={`rounded-[25px] border border-ink-black px-3 sm:px-4 py-2 font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.1em] cursor-pointer transition-colors ${
+          className={`rounded-[25px] border border-ink-black px-3 sm:px-4 py-2 font-ui text-xs font-medium cursor-pointer transition-colors ${
             tab === "categories"
               ? "bg-eclipse-green text-ink-black font-bold"
               : "bg-paper-white text-ink-black hover:bg-eclipse-green/35"
           }`}
         >
-          KATEGORI ({categories.length})
+          Kategori ({categories.length})
         </button>
       </div>
 
       {tab === "budgets" && (
         <div className="space-y-5 sm:space-y-6">
           {/* Compact Budget Summary (2+1 on mobile) */}
-          <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+          <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
             <div className="col-span-2 sm:col-span-1 rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 min-w-0">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-                TOTAL ANGGARAN
-              </p>
-              <p className="mt-1.5 font-ui text-2xl sm:text-3xl font-bold leading-none break-words">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-ui text-xs font-medium opacity-80">
+                  Total Anggaran
+                </p>
+                {totalBudgetLimit > 0 && (
+                  <span className="font-ui text-xs font-bold">
+                    {overallBudgetPct}% terpakai
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 font-ui text-[clamp(1.35rem,5.2vw,1.85rem)] font-bold leading-tight whitespace-nowrap truncate">
                 {formatMoney(totalBudgetLimit)}
               </p>
+              {totalBudgetLimit > 0 && (
+                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-[25px] border border-ink-black/40 bg-paper-white/80">
+                  <div
+                    className="h-full bg-ink-black transition-all"
+                    style={{ width: `${Math.min(100, overallBudgetPct)}%` }}
+                  />
+                </div>
+              )}
             </div>
-            <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-                TERPAKAI
+            <div className="rounded-[25px] border border-ink-black bg-paper-white p-3 sm:p-5 min-w-0">
+              <p className="font-ui text-xs font-medium opacity-70">
+                Terpakai
               </p>
-              <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+              <p className="mt-1.5 font-ui text-[clamp(0.875rem,3.6vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
                 {formatMoney(totalBudgetSpent)}
               </p>
             </div>
-            <div className="rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-                SISA ANGGARAN
+            <div className="rounded-[25px] border border-ink-black bg-ink-black p-3 sm:p-5 text-paper-white min-w-0">
+              <p className="font-ui text-xs font-medium opacity-75">
+                Sisa Anggaran
               </p>
-              <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+              <p className="mt-1.5 font-ui text-[clamp(0.875rem,3.6vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
                 {formatMoney(totalBudgetLimit - totalBudgetSpent)}
               </p>
             </div>
           </section>
 
-          {/* On-Demand Budget Form */}
-          {showForm && (
-            <form
-              onSubmit={handleSaveBudget}
-              className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 grid grid-cols-1 gap-4 md:grid-cols-4 items-end"
-            >
-              <div className="md:col-span-2">
-                <label
-                  htmlFor="b-cat"
-                  className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
-                >
-                  KATEGORI PENGELUARAN
-                </label>
-                <select
-                  id="b-cat"
-                  value={budgetCatId}
-                  onChange={(e) => setBudgetCatId(e.target.value)}
-                  className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-                >
-                  {expenseCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.budget_group ? BUDGET_GROUP_LABELS[c.budget_group] : "WANTS"})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="b-limit"
-                  className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
-                >
-                  BATAS BULANAN (IDR)
-                </label>
-                <RupiahInput
-                  id="b-limit"
-                  required
-                  value={budgetLimit}
-                  onValueChange={setBudgetLimit}
-                  placeholder="Contoh: 1.500.000"
-                  className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] cursor-pointer"
-              >
-                <Plus size={15} strokeWidth={1.75} /> SIMPAN BUDGET
-              </button>
-            </form>
-          )}
-
-          {/* Budget Progress Cards */}
+          {/* Budget Progress Cards FIRST (mobile-first actionable priority) */}
           {monthBudgets.length === 0 ? (
-            <div className="rounded-[25px] border border-dashed border-ink-black p-10 text-center">
-              <p className="font-ui text-lg">
-                Belum ada batas anggaran bulan ini. Klik <strong>ATUR BUDGET</strong> untuk mulai.
+            <div className="rounded-[25px] border border-dashed border-ink-black bg-paper-white p-8 sm:p-10 text-center space-y-3">
+              <p className="font-ui text-base sm:text-lg">
+                Belum ada batas anggaran bulan ini. Klik <strong>Atur Budget</strong> untuk mulai.
               </p>
+              <button
+                type="button"
+                onClick={() => setShowForm(true)}
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2 font-ui text-sm font-semibold text-ink-black cursor-pointer"
+              >
+                <Plus size={14} strokeWidth={1.75} /> Atur Budget Pertama
+              </button>
             </div>
           ) : (
-            <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <section className="grid grid-cols-1 gap-3.5 sm:gap-4 md:grid-cols-2">
               {monthBudgets.map((b) => {
-                const cat = categories.find((c) => c.id === b.category_id);
+                const cat = catMap.get(b.category_id);
                 const spent = spentMap.get(b.category_id) ?? 0;
+                const remaining = b.limit_amount - spent;
                 const pct = Math.round((spent / Math.max(1, b.limit_amount)) * 100);
                 const isOver = pct >= 100;
                 const isWarn = pct >= 80 && pct < 100;
@@ -277,41 +282,53 @@ export function BudgetsView() {
                 return (
                   <article
                     key={b.id}
-                    className={`rounded-[25px] border p-5 ${
+                    className={`rounded-[25px] border p-4 sm:p-5 ${
                       isOver
                         ? "border-2 border-dashed border-ink-black bg-paper-white"
                         : "border-ink-black bg-paper-white"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
+                      <div className="min-w-0">
                         <span
-                          className={`inline-block rounded-[25px] border border-ink-black px-2.5 py-0.5 font-mono-label text-[10px] uppercase tracking-[0.12em] ${
+                          className={`inline-block rounded-[25px] border border-ink-black px-2.5 py-0.5 font-ui text-[11px] font-medium ${
                             isOver
                               ? "bg-ink-black text-paper-white"
                               : isWarn
-                                ? "bg-eclipse-green text-ink-black"
+                                ? "bg-eclipse-green text-ink-black font-bold"
                                 : "bg-paper-white text-ink-black"
                           }`}
                         >
-                          {isOver ? "LEWAT BATAS" : isWarn ? "WASPADA" : "AMAN"} · {pct}%
+                          {isOver ? "Lewat batas" : isWarn ? "Waspada" : "Aman"} · {pct}%
                         </span>
-                        <h2 className="mt-1.5 font-ui text-2xl font-bold">
+                        <h2 className="mt-1.5 font-ui text-xl sm:text-2xl font-bold truncate">
                           {cat?.name ?? "Kategori"}
                         </h2>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => void removeBudget(b.id)}
-                        aria-label={`Hapus budget ${cat?.name ?? ""}`}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
-                      >
-                        <Trash2 size={13} strokeWidth={1.5} />
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditBudget(b.category_id, b.limit_amount)}
+                          aria-label={`Ubah batas budget ${cat?.name ?? ""}`}
+                          title="Ubah batas budget"
+                          className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
+                        >
+                          <Pencil size={13} strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void removeBudget(b.id)}
+                          aria-label={`Hapus budget ${cat?.name ?? ""}`}
+                          title="Hapus budget"
+                          className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
+                        >
+                          <Trash2 size={13} strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="mt-3.5 h-3 w-full overflow-hidden rounded-[25px] border border-ink-black bg-paper-white">
+                    <div className="mt-3 h-2.5 sm:h-3 w-full overflow-hidden rounded-[25px] border border-ink-black bg-paper-white">
                       <div
                         className={`h-full transition-all ${
                           isOver ? "bg-ink-black" : "bg-eclipse-green border-r border-ink-black"
@@ -320,22 +337,50 @@ export function BudgetsView() {
                       />
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between font-ui text-base">
-                      <span>
-                        <strong>{formatMoney(spent)}</strong> / {formatMoney(b.limit_amount)}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base font-ui">
+                      <span className="truncate">
+                        <strong>{formatMoney(spent)}</strong>{" "}
+                        <span className="opacity-70">/ {formatMoney(b.limit_amount)}</span>
                       </span>
-                      <Link
-                        href={`/transactions?categoryId=${b.category_id}&type=expense`}
-                        className="font-mono-label text-[10px] uppercase underline underline-offset-4"
-                      >
-                        DETAIL
-                      </Link>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="font-ui text-xs opacity-75">
+                          {remaining >= 0
+                            ? `Sisa ${formatMoney(remaining)}`
+                            : `Lebih ${formatMoney(Math.abs(remaining))}`}
+                        </span>
+                        <Link
+                          href={`/transactions?categoryId=${b.category_id}&type=expense`}
+                          className="font-ui text-xs font-semibold underline underline-offset-4"
+                        >
+                          Detail
+                        </Link>
+                      </div>
                     </div>
                   </article>
                 );
               })}
             </section>
           )}
+
+          {/* Expense by Category Bar Chart (positioned below actionable budget cards) */}
+          <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 space-y-4 min-w-0">
+            <div>
+              <p className="font-ui text-xs font-medium opacity-65">
+                Diagram batang pengeluaran · {activeMonth}
+              </p>
+              <h2 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight">
+                Pengeluaran Setiap Kategori
+              </h2>
+            </div>
+            <DynamicExpenseByCategoryBarChart
+              data={analytics.categoryBreakdown}
+              allExpenseCategories={expenseCategories}
+              budgets={monthBudgets}
+              totalExpense={analytics.totalExpense}
+              defaultOrientation="vertical"
+              defaultCompareBudget={monthBudgets.length > 0}
+            />
+          </section>
         </div>
       )}
 
@@ -347,80 +392,10 @@ export function BudgetsView() {
             </div>
           )}
 
-          {showForm && (
-            <form
-              onSubmit={handleAddCategory}
-              className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 grid grid-cols-1 gap-4 md:grid-cols-4 items-end"
-            >
-              <div>
-                <label
-                  htmlFor="new-cat-name"
-                  className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
-                >
-                  NAMA KATEGORI
-                </label>
-                <input
-                  id="new-cat-name"
-                  type="text"
-                  required
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  placeholder="Contoh: Kopi & Nongkrong"
-                  className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="new-cat-type"
-                  className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
-                >
-                  TIPE
-                </label>
-                <select
-                  id="new-cat-type"
-                  value={catType}
-                  onChange={(e) => setCatType(e.target.value as CategoryType)}
-                  className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-                >
-                  <option value="expense">Pengeluaran</option>
-                  <option value="income">Pemasukan</option>
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="new-cat-group"
-                  className="block font-mono-label text-[11px] uppercase tracking-[0.14em]"
-                >
-                  GRUP 50/30/20
-                </label>
-                <select
-                  id="new-cat-group"
-                  disabled={catType === "income"}
-                  value={catGroup}
-                  onChange={(e) => setCatGroup(e.target.value as BudgetGroup)}
-                  className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base disabled:opacity-40"
-                >
-                  <option value="needs">Kebutuhan (Needs)</option>
-                  <option value="wants">Keinginan (Wants)</option>
-                  <option value="savings">Tabungan &amp; Investasi</option>
-                </select>
-              </div>
-
-              <button
-                type="submit"
-                className="rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] cursor-pointer"
-              >
-                SIMPAN KATEGORI
-              </button>
-            </form>
-          )}
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 space-y-3">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.16em]">
-                KATEGORI PENGELUARAN
+          <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
+            <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 space-y-3">
+              <p className="font-ui text-xs font-semibold opacity-70">
+                Kategori Pengeluaran
               </p>
               <div className="flex flex-wrap gap-2">
                 {categories
@@ -428,11 +403,11 @@ export function BudgetsView() {
                   .map((c) => (
                     <span
                       key={c.id}
-                      className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-1.5 font-ui text-base"
+                      className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-1.5 font-ui text-sm sm:text-base"
                     >
                       <strong>{c.name}</strong>
-                      <span className="font-mono-label text-[9px] uppercase opacity-75">
-                        {c.budget_group ?? "WANTS"}
+                      <span className="font-ui text-[11px] opacity-65 capitalize">
+                        {c.budget_group ?? "wants"}
                       </span>
                       {!c.is_default && (
                         <button
@@ -449,9 +424,9 @@ export function BudgetsView() {
               </div>
             </section>
 
-            <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 space-y-3">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.16em]">
-                KATEGORI PEMASUKAN
+            <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 space-y-3">
+              <p className="font-ui text-xs font-semibold opacity-70">
+                Kategori Pemasukan
               </p>
               <div className="flex flex-wrap gap-2">
                 {categories
@@ -459,7 +434,7 @@ export function BudgetsView() {
                   .map((c) => (
                     <span
                       key={c.id}
-                      className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-1.5 font-ui text-base"
+                      className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-1.5 font-ui text-sm sm:text-base"
                     >
                       <strong>{c.name}</strong>
                       {!c.is_default && (
@@ -476,6 +451,175 @@ export function BudgetsView() {
                   ))}
               </div>
             </section>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Sheet / Desktop Modal for Budget & Category Forms */}
+      {showForm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tab === "budgets" ? "Atur batas anggaran" : "Tambah kategori baru"}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
+          onClick={() => setShowForm(false)}
+        >
+          <div
+            className="w-full sm:max-w-lg rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white text-ink-black max-h-[88dvh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-ink-black/25" />
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-3 border-b border-ink-black/20">
+              <div>
+                <p className="font-ui text-xs opacity-65">
+                  {tab === "budgets" ? `Periode ${activeMonth}` : "Master kategori"}
+                </p>
+                <h2 className="mt-0.5 font-display text-xl font-bold tracking-tight">
+                  {tab === "budgets" ? "Atur Batas Budget" : "Tambah Kategori"}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                aria-label="Tutup form"
+                className="compact-chip-btn inline-flex h-9 w-9 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
+              >
+                <X size={16} strokeWidth={1.75} />
+              </button>
+            </div>
+
+            {tab === "budgets" ? (
+              <form
+                onSubmit={handleSaveBudget}
+                className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto"
+              >
+                <div>
+                  <label
+                    htmlFor="b-cat"
+                    className="block font-ui text-xs font-medium opacity-75"
+                  >
+                    Kategori Pengeluaran
+                  </label>
+                  <select
+                    id="b-cat"
+                    value={resolvedBudgetCatId}
+                    onChange={(e) => setBudgetCatId(e.target.value)}
+                    className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+                  >
+                    {expenseCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.budget_group ? BUDGET_GROUP_LABELS[c.budget_group] : "Wants"})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="b-limit"
+                    className="block font-ui text-xs font-medium opacity-75"
+                  >
+                    Batas Bulanan (IDR)
+                  </label>
+                  <RupiahInput
+                    id="b-limit"
+                    required
+                    autoFocus
+                    value={budgetLimit}
+                    onValueChange={setBudgetLimit}
+                    placeholder="Contoh: 1.500.000"
+                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-xl font-bold"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-3 font-ui text-base font-bold text-ink-black cursor-pointer"
+                >
+                  <Plus size={15} strokeWidth={1.75} /> Simpan Budget
+                </button>
+              </form>
+            ) : (
+              <form
+                onSubmit={handleAddCategory}
+                className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto"
+              >
+                {catError && (
+                  <div className="rounded-[20px] border-2 border-dashed border-ink-black p-3 font-ui text-sm font-bold">
+                    {catError}
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="new-cat-name"
+                    className="block font-ui text-xs font-medium opacity-75"
+                  >
+                    Nama Kategori
+                  </label>
+                  <input
+                    id="new-cat-name"
+                    type="text"
+                    required
+                    autoFocus
+                    value={catName}
+                    onChange={(e) => setCatName(e.target.value)}
+                    placeholder="Contoh: Kopi & Nongkrong"
+                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="new-cat-type"
+                      className="block font-ui text-xs font-medium opacity-75"
+                    >
+                      Tipe
+                    </label>
+                    <select
+                      id="new-cat-type"
+                      value={catType}
+                      onChange={(e) => setCatType(e.target.value as CategoryType)}
+                      className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+                    >
+                      <option value="expense">Pengeluaran</option>
+                      <option value="income">Pemasukan</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="new-cat-group"
+                      className="block font-ui text-xs font-medium opacity-75"
+                    >
+                      Grup 50/30/20
+                    </label>
+                    <select
+                      id="new-cat-group"
+                      disabled={catType === "income"}
+                      value={catGroup}
+                      onChange={(e) => setCatGroup(e.target.value as BudgetGroup)}
+                      className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base disabled:opacity-40"
+                    >
+                      <option value="needs">Kebutuhan (Needs)</option>
+                      <option value="wants">Keinginan (Wants)</option>
+                      <option value="savings">Tabungan &amp; Investasi</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-3 font-ui text-base font-bold text-ink-black cursor-pointer"
+                >
+                  Simpan Kategori
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
-import { JetBrains_Mono, Outfit, Plus_Jakarta_Sans } from "next/font/google";
+import {
+  Instrument_Serif,
+  JetBrains_Mono,
+  Outfit,
+  Plus_Jakarta_Sans,
+} from "next/font/google";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -14,6 +19,14 @@ const outfit = Outfit({
   variable: "--font-outfit",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
+
+const instrumentSerif = Instrument_Serif({
+  variable: "--font-instrument-serif",
+  subsets: ["latin"],
+  weight: ["400"],
+  style: ["normal", "italic"],
   display: "swap",
 });
 
@@ -34,19 +47,36 @@ export const metadata: Metadata = {
   title: "DompetKu — Terminal Keuangan Pribadi",
   description:
     "Kelola pendapatan, pengeluaran, multi-dompet, dan arus kas pribadi secara realtime dengan DompetKu.",
+  icons: {
+    icon: "/logo/wallet-coin-logo.svg",
+    shortcut: "/logo/wallet-coin-logo.svg",
+  },
 };
 
-const FOUC_SCRIPT = `try{var m=document.querySelector('meta[name="color-scheme"]'),s=localStorage.getItem("color-scheme");if(m&&(s==="light"||s==="dark"))m.content=s;var p=localStorage.getItem("dompetku-palette");if(p==="fresh")document.documentElement.dataset.palette="fresh";}catch(e){}`;
+const FOUC_SCRIPT = `try{var m=document.querySelector('meta[name="color-scheme"]'),s=localStorage.getItem("color-scheme");if(m&&(s==="light"||s==="dark"))m.content=s;var p=localStorage.getItem("dompetku-palette");if(p==="eclipse"){delete document.documentElement.dataset.palette;}else if(p==="fresh"){document.documentElement.dataset.palette="fresh";}else{document.documentElement.dataset.palette="emerald";}}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="id"
+      data-palette="emerald"
       suppressHydrationWarning
-      className={`${plusJakartaSans.variable} ${outfit.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${plusJakartaSans.variable} ${outfit.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <head>
         <meta name="color-scheme" content="light dark" />
+        <link
+          rel="preload"
+          href="/loading/dotlottie-player.wasm"
+          as="fetch"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/loading/Wallet-Loading-Animation.json"
+          as="fetch"
+          crossOrigin="anonymous"
+        />
         <script dangerouslySetInnerHTML={{ __html: FOUC_SCRIPT }} />
       </head>
       <body className="min-h-full bg-paper-white text-ink-black font-ui flex flex-col selection:bg-eclipse-green selection:text-ink-black">

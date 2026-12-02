@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { Show, SignInButton, SignUpButton } from "@clerk/nextjs";
@@ -7,8 +8,8 @@ import { Menu, X, ArrowRight } from "lucide-react";
 import { ClerkUserAvatar } from "./ClerkUserAvatar";
 
 const NAV_LINKS = [
-  { href: "/", label: "BERANDA" },
-  { href: "/dashboard", label: "DASHBOARD" },
+  { href: "/", label: "Beranda" },
+  { href: "/dashboard", label: "Dashboard" },
 ];
 
 export function Navbar() {
@@ -38,7 +39,7 @@ export function Navbar() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className="font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black px-3 py-1.5 rounded-[25px] transition-colors hover:bg-eclipse-green"
+                className="font-ui text-sm font-medium text-ink-black px-3 py-1.5 rounded-[25px] transition-colors hover:bg-eclipse-green"
               >
                 {item.label}
               </Link>
@@ -49,13 +50,17 @@ export function Navbar() {
         {/* Center Wordmark */}
         <Link
           href="/"
-          className="font-ui text-2xl font-bold uppercase tracking-[0.14em] text-ink-black flex items-center gap-2"
+          className="font-display text-2xl font-bold tracking-tight text-ink-black flex items-center gap-2.5"
         >
-          <span
-            aria-hidden="true"
-            className="inline-block h-4 w-4 rounded-full border border-ink-black bg-eclipse-green"
+          <Image
+            src="/logo/wallet-coin-logo-plain.svg"
+            alt="Logo DompetKu"
+            width={32}
+            height={32}
+            className="h-8 w-8 shrink-0"
+            priority
           />
-          DOMPETKU
+          <span>DompetKu</span>
         </Link>
 
         {/* Right Action Cluster */}
@@ -64,26 +69,26 @@ export function Navbar() {
             <SignInButton>
               <button
                 type="button"
-                className="font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black px-4 py-2 rounded-[25px] border border-ink-black transition-all hover:bg-eclipse-green hover:shadow-[inset_0_0_0_1px_#000000] cursor-pointer"
+                className="font-ui text-sm font-medium text-ink-black px-4 py-2 rounded-[25px] border border-ink-black transition-all hover:bg-eclipse-green hover:shadow-[inset_0_0_0_1px_#000000] cursor-pointer"
               >
-                MASUK
+                Masuk
               </button>
             </SignInButton>
             <SignUpButton>
               <button
                 type="button"
-                className="font-ui text-base font-medium uppercase tracking-[0.1em] bg-ink-black text-paper-white px-6 py-2.5 rounded-[100px] border border-ink-black transition-colors hover:bg-eclipse-green hover:text-ink-black cursor-pointer"
+                className="font-ui text-sm font-medium bg-ink-black text-paper-white px-6 py-2.5 rounded-[100px] border border-ink-black transition-colors hover:bg-eclipse-green hover:text-ink-black cursor-pointer"
               >
-                MULAI GRATIS
+                Mulai Gratis
               </button>
             </SignUpButton>
           </Show>
           <Show when="signed-in">
             <Link
               href="/dashboard"
-              className="font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black px-4 py-2 rounded-[25px] border border-ink-black transition-all hover:bg-eclipse-green"
+              className="font-ui text-sm font-medium text-ink-black px-4 py-2 rounded-[25px] border border-ink-black transition-all hover:bg-eclipse-green"
             >
-              DASHBOARD
+              Dashboard
             </Link>
             <ClerkUserAvatar />
           </Show>
@@ -110,7 +115,7 @@ export function Navbar() {
                 <Link
                   href={item.href}
                   onClick={() => setMenuOpen(false)}
-                  className="block font-ui text-xl font-medium uppercase tracking-[0.1em] text-ink-black py-2 px-4 rounded-[25px] hover:bg-eclipse-green"
+                  className="block font-ui text-lg font-medium text-ink-black py-2 px-4 rounded-[25px] hover:bg-eclipse-green"
                 >
                   {item.label}
                 </Link>
@@ -123,25 +128,25 @@ export function Navbar() {
                 <button
                   type="button"
                   onClick={() => setMenuOpen(false)}
-                  className="w-full text-center font-ui text-base font-medium uppercase tracking-[0.1em] bg-eclipse-green text-ink-black px-6 py-3 rounded-[25px] border border-ink-black cursor-pointer"
+                  className="w-full text-center font-ui text-base font-medium bg-eclipse-green text-ink-black px-6 py-3 rounded-[25px] border border-ink-black cursor-pointer"
                 >
-                  MULAI GRATIS
+                  Mulai Gratis
                 </button>
               </SignUpButton>
               <SignInButton>
                 <button
                   type="button"
                   onClick={() => setMenuOpen(false)}
-                  className="w-full inline-flex items-center justify-center gap-2 font-ui text-base font-medium uppercase tracking-[0.1em] bg-paper-white text-ink-black px-6 py-3 rounded-[25px] border border-ink-black cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 font-ui text-base font-medium bg-paper-white text-ink-black px-6 py-3 rounded-[25px] border border-ink-black cursor-pointer"
                 >
-                  MASUK AKUN <ArrowRight size={16} strokeWidth={1.25} />
+                  Masuk Akun <ArrowRight size={16} strokeWidth={1.25} />
                 </button>
               </SignInButton>
             </Show>
             <Show when="signed-in">
               <div className="flex items-center justify-between rounded-[25px] border border-ink-black px-4 py-3">
-                <span className="font-mono-label text-xs uppercase tracking-[0.14em] text-ink-black">
-                  AKUN AKTIF
+                <span className="font-ui text-xs font-medium text-ink-black">
+                  Akun Aktif
                 </span>
                 <ClerkUserAvatar />
               </div>

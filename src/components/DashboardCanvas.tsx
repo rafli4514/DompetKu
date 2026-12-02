@@ -52,7 +52,11 @@ import {
   type DashboardWidgetConfig,
   type DashboardWidgetId,
 } from "@/types/finance";
-import { CashflowBarChart, IncomeExpenseBreakdownChart } from "./EclipseCharts";
+import {
+  DynamicCashflowBarChart,
+  DynamicExpenseByCategoryBarChart,
+  DynamicIncomeExpenseBreakdownChart,
+} from "./DynamicCharts";
 import { SmartAiInput } from "./SmartAiInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -85,11 +89,15 @@ function SortableWidgetShell({
     zIndex: isDragging ? 40 : undefined,
   };
 
+  const hideOnMobile = config.id === "quick_add_ai" && !editMode;
+
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`${sizeToColSpan(config.size)} relative transition-opacity ${
+      className={`${sizeToColSpan(config.size)} ${
+        hideOnMobile ? "hidden md:block" : ""
+      } min-w-0 relative transition-opacity ${
         isDragging ? "opacity-85" : "opacity-100"
       }`}
     >
@@ -100,7 +108,7 @@ function SortableWidgetShell({
             {...attributes}
             {...listeners}
             aria-label={`Geser widget ${meta?.title ?? config.id}`}
-            className="inline-flex items-center gap-1.5 font-mono-label text-[11px] uppercase tracking-[0.14em] text-ink-black cursor-grab active:cursor-grabbing"
+            className="inline-flex items-center gap-1.5 font-ui text-xs font-semibold text-ink-black cursor-grab active:cursor-grabbing"
           >
             <GripVertical size={15} strokeWidth={1.75} />
             {meta?.title ?? config.id}
@@ -112,7 +120,7 @@ function SortableWidgetShell({
                 type="button"
                 onClick={() => onCycleSize(config.id)}
                 title="Ubah lebar blok"
-                className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-mono-label text-[10px] uppercase tracking-[0.12em] hover:bg-ink-black hover:text-paper-white cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-mono-label text-[10px] hover:bg-ink-black hover:text-paper-white cursor-pointer"
               >
                 <Maximize2 size={11} strokeWidth={1.5} />
                 {config.size}
@@ -133,8 +141,8 @@ function SortableWidgetShell({
       <div
         className={
           editMode
-            ? "rounded-[25px] ring-2 ring-dashed ring-ink-black/60 ring-offset-2"
-            : ""
+            ? "min-w-0 rounded-[25px] ring-2 ring-dashed ring-ink-black/60 ring-offset-2 ring-offset-paper-white"
+            : "min-w-0"
         }
       >
         {children}
@@ -217,6 +225,11 @@ export function DashboardCanvas() {
     [transactions, profile.timezone, activeMonth]
   );
 
+  const activeMonthBudgets = useMemo(
+    () => budgets.filter((b) => b.period_month === `${activeMonth}-01`),
+    [budgets, activeMonth]
+  );
+
   const visibleWidgets = useMemo(
     () =>
       [...dashboardLayout.widgets]
@@ -279,80 +292,108 @@ export function DashboardCanvas() {
     switch (id) {
       case "net_worth_kpi":
         return (
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <article className="rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 shadow-[0_0_24px_4px_rgba(161,254,160,0.35)] min-w-0">
-              <p className="font-mono-label text-[9px] sm:text-[10px] uppercase tracking-[0.14em] sm:tracking-[0.18em]">
-                NET WORTH
-              </p>
-              <p className="mt-2 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+            <article className="col-span-2 lg:col-span-1 rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 shadow-[0_0_24px_4px_rgba(161,254,160,0.35)] min-w-0">
+              <div className="flex items-center justify-between gap-2 lg:block">
+                <p className="font-ui text-xs font-medium opacity-85">
+                  Kekayaan Bersih
+                </p>
+                <p className="font-ui text-[11px] opacity-80 truncate lg:hidden">
+                  Likuid {formatMoney(totals.liquidBalance)}
+                </p>
+              </div>
+              <p className="mt-1.5 sm:mt-2 font-ui text-[clamp(1.45rem,5.8vw,1.9rem)] font-bold leading-tight whitespace-nowrap truncate">
                 {formatMoney(totals.netWorth)}
               </p>
-              <p className="mt-1.5 font-mono-label text-[9px] sm:text-[10px] uppercase opacity-80 truncate">
-                LIKUID {formatMoney(totals.liquidBalance)}
+              <p className="mt-1.5 hidden lg:block font-ui text-xs opacity-80 truncate">
+                Likuid {formatMoney(totals.liquidBalance)}
               </p>
             </article>
 
-            <article className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-              <p className="font-mono-label text-[9px] sm:text-[10px] uppercase tracking-[0.14em] sm:tracking-[0.18em]">
-                PEMASUKAN
+            <article className="col-span-1 rounded-[25px] border border-ink-black bg-paper-white p-3 sm:p-5 min-w-0">
+              <p className="font-ui text-xs font-medium opacity-70">
+                Pemasukan
               </p>
-              <p className="mt-2 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+              <p className="mt-1.5 sm:mt-2 font-ui text-[clamp(0.875rem,3.6vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
                 +{formatMoney(analytics.totalIncome)}
               </p>
-              <p className="mt-1.5 font-mono-label text-[9px] sm:text-[10px] uppercase opacity-75 truncate">
-                {analytics.incomeCategoryBreakdown.length} SUMBER MASUK
+              <p className="mt-1 font-ui text-xs opacity-65 truncate">
+                {analytics.incomeCategoryBreakdown.length} sumber masuk
               </p>
             </article>
 
-            <article className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-              <p className="font-mono-label text-[9px] sm:text-[10px] uppercase tracking-[0.14em] sm:tracking-[0.18em]">
-                PENGELUARAN
+            <article className="col-span-1 rounded-[25px] border border-ink-black bg-paper-white p-3 sm:p-5 min-w-0">
+              <p className="font-ui text-xs font-medium opacity-70">
+                Pengeluaran
               </p>
-              <p className="mt-2 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+              <p className="mt-1.5 sm:mt-2 font-ui text-[clamp(0.875rem,3.6vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
                 -{formatMoney(analytics.totalExpense)}
               </p>
-              <p className="mt-1.5 font-mono-label text-[9px] sm:text-[10px] uppercase opacity-75 truncate">
-                {analytics.categoryBreakdown.length} POS BELANJA
+              <p className="mt-1 font-ui text-xs opacity-65 truncate">
+                {analytics.categoryBreakdown.length} pos belanja
               </p>
             </article>
 
-            <article className="rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-              <p className="font-mono-label text-[9px] sm:text-[10px] uppercase tracking-[0.14em] sm:tracking-[0.18em]">
-                KEWAJIBAN
-              </p>
-              <p className="mt-2 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
-                {formatMoney(totals.totalLiabilities)}
-              </p>
-              <p className="mt-1.5 font-mono-label text-[9px] sm:text-[10px] uppercase opacity-80 truncate">
-                INVEST {formatMoney(totals.investmentValue)}
-              </p>
+            <article className="col-span-2 lg:col-span-1 rounded-[25px] border border-ink-black bg-ink-black p-3.5 sm:p-5 text-paper-white min-w-0">
+              <div className="flex items-center justify-between gap-3 lg:block">
+                <div className="min-w-0">
+                  <p className="font-ui text-xs font-medium opacity-75">
+                    Kewajiban
+                  </p>
+                  <p className="mt-1 lg:mt-2 font-ui text-[clamp(1.1rem,4.2vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
+                    {formatMoney(totals.totalLiabilities)}
+                  </p>
+                </div>
+                <div className="text-right lg:text-left lg:mt-1.5 min-w-0">
+                  <p className="font-ui text-[11px] opacity-70 lg:hidden">
+                    Investasi
+                  </p>
+                  <p className="font-ui text-base font-bold leading-tight whitespace-nowrap truncate lg:hidden">
+                    {formatMoney(totals.investmentValue)}
+                  </p>
+                  <p className="hidden lg:block font-ui text-xs opacity-75 truncate">
+                    Investasi {formatMoney(totals.investmentValue)}
+                  </p>
+                </div>
+              </div>
             </article>
           </div>
         );
 
       case "quick_add_ai":
-        return <SmartAiInput compact />;
+        return (
+          <>
+            <div className="hidden md:block">
+              <SmartAiInput compact />
+            </div>
+            {editMode ? (
+              <div className="md:hidden rounded-[25px] border border-dashed border-ink-black bg-paper-white px-4 py-3 font-ui text-xs opacity-80">
+                Quick-Add AI inline — tersembunyi di layar HP (gunakan tombol + Catat di navigasi bawah).
+              </div>
+            ) : null}
+          </>
+        );
 
       case "cashflow_chart":
         return (
-          <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 h-full">
+          <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 h-full min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-              <div>
-                <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-                  GRAFIK ARUS KAS · {activeMonth}
+              <div className="min-w-0">
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Grafik arus kas · {activeMonth}
                 </p>
-                <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                  PEMASUKAN VS PENGELUARAN
+                <h2 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight">
+                  Pemasukan vs Pengeluaran
                 </h2>
               </div>
               <Link
                 href="/calendar"
-                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.14em] hover:bg-eclipse-green"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-ui text-xs font-medium hover:bg-eclipse-green shrink-0"
               >
-                KALENDER <ArrowRight size={12} strokeWidth={1.5} />
+                Kalender <ArrowRight size={12} strokeWidth={1.5} />
               </Link>
             </div>
-            <CashflowBarChart
+            <DynamicCashflowBarChart
               data={dailySeries}
               weeklyData={weeklyTrend}
               monthlyData={monthlyTrend}
@@ -365,18 +406,47 @@ export function DashboardCanvas() {
           </section>
         );
 
+      case "expense_category_bar":
+        return (
+          <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 h-full space-y-4 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Diagram batang pengeluaran · {activeMonth}
+                </p>
+                <h2 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight">
+                  Pengeluaran per Kategori
+                </h2>
+              </div>
+              <Link
+                href="/budgets"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-ui text-xs font-medium hover:bg-eclipse-green shrink-0"
+              >
+                Budget &amp; Kategori <ArrowRight size={12} strokeWidth={1.5} />
+              </Link>
+            </div>
+            <DynamicExpenseByCategoryBarChart
+              data={analytics.categoryBreakdown}
+              allExpenseCategories={categories}
+              budgets={activeMonthBudgets}
+              totalExpense={analytics.totalExpense}
+              defaultOrientation="vertical"
+            />
+          </section>
+        );
+
       case "category_donut":
         return (
-          <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 h-full space-y-4">
+          <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 h-full space-y-4 min-w-0">
             <div>
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-                RINCIAN KATEGORI · {activeMonth}
+              <p className="font-ui text-xs font-medium opacity-65">
+                Rincian kategori · {activeMonth}
               </p>
-              <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                PENGELUARAN &amp; PEMASUKAN APA SAJA
+              <h2 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight">
+                Pengeluaran &amp; Pemasukan
               </h2>
             </div>
-            <IncomeExpenseBreakdownChart
+            <DynamicIncomeExpenseBreakdownChart
               expenseData={analytics.categoryBreakdown}
               incomeData={analytics.incomeCategoryBreakdown}
               totalExpense={analytics.totalExpense}
@@ -389,14 +459,14 @@ export function DashboardCanvas() {
       case "top_spending":
         return (
           <section className="rounded-[25px] border border-ink-black bg-paper-white p-6 sm:p-8 h-full">
-            <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-              TOP SPENDING DRIVER
+            <p className="font-ui text-xs font-medium opacity-65">
+              Pengeluaran terbesar
             </p>
-            <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-              PENGELUARAN PALING BERPENGARUH
+            <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+              Pos Paling Berpengaruh
             </h2>
             {analytics.categoryBreakdown.length === 0 ? (
-              <p className="mt-6 font-ui text-lg">Belum ada pengeluaran bulan ini.</p>
+              <p className="mt-6 font-ui text-base opacity-75">Belum ada pengeluaran bulan ini.</p>
             ) : (
               <div className="mt-6 space-y-4">
                 {analytics.categoryBreakdown.slice(0, 3).map((item, idx) => (
@@ -408,14 +478,14 @@ export function DashboardCanvas() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-ui text-xl font-bold">
+                      <span className="font-ui text-lg font-bold">
                         #{idx + 1} {item.name}
                       </span>
-                      <span className="font-mono-label text-xs uppercase">
-                        {item.percentage}% DAMPAK
+                      <span className="font-ui text-xs font-medium opacity-80">
+                        {item.percentage}% dampak
                       </span>
                     </div>
-                    <div className="mt-2 flex items-center justify-between font-ui text-lg">
+                    <div className="mt-2 flex items-center justify-between font-ui text-base">
                       <span>{item.txCount} transaksi</span>
                       <span className="font-bold">{formatMoney(item.amount)}</span>
                     </div>
@@ -432,15 +502,15 @@ export function DashboardCanvas() {
             <div>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-                    KESEHATAN KEUANGAN
+                  <p className="font-ui text-xs font-medium opacity-65">
+                    Kesehatan keuangan
                   </p>
-                  <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-                    ANALISIS 50 / 30 / 20
+                  <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                    Analisis 50 / 30 / 20
                   </h2>
                 </div>
                 <div className="rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2 text-center">
-                  <p className="font-mono-label text-[10px] uppercase">SKOR</p>
+                  <p className="font-ui text-[11px] font-medium">Skor</p>
                   <p className="font-ui text-3xl font-bold leading-none">
                     {analytics.healthScore}
                   </p>
@@ -451,32 +521,32 @@ export function DashboardCanvas() {
               <div className="mt-6 space-y-3">
                 {[
                   {
-                    label: "KEBUTUHAN (NEEDS)",
+                    label: "Kebutuhan (Needs)",
                     actual: analytics.actualNeedsPct,
                     target: profile.target_needs_pct,
                   },
                   {
-                    label: "KEINGINAN (WANTS)",
+                    label: "Keinginan (Wants)",
                     actual: analytics.actualWantsPct,
                     target: profile.target_wants_pct,
                   },
                   {
-                    label: "TABUNGAN & SURPLUS",
+                    label: "Tabungan & Surplus",
                     actual: analytics.actualSavingsPct,
                     target: profile.target_savings_pct,
                   },
                 ].map((row) => (
                   <div key={row.label}>
-                    <div className="flex justify-between font-mono-label text-[11px] uppercase tracking-[0.12em]">
+                    <div className="flex justify-between font-ui text-xs font-medium">
                       <span>{row.label}</span>
-                      <span>
-                        {row.actual}% / TARGET {row.target}%
+                      <span className="opacity-80">
+                        {row.actual}% / target {row.target}%
                       </span>
                     </div>
                     <div className="mt-1.5 h-4 w-full overflow-hidden rounded-[25px] border border-ink-black bg-paper-white">
                       <div
                         className={`h-full transition-all ${
-                          row.label.includes("TABUNGAN")
+                          row.label.includes("Tabungan")
                             ? "bg-eclipse-green border-r border-ink-black"
                             : "bg-ink-black"
                         }`}
@@ -488,7 +558,7 @@ export function DashboardCanvas() {
               </div>
             </div>
 
-            <ul className="mt-6 space-y-1.5 border-t border-ink-black pt-4 font-ui text-base">
+            <ul className="mt-6 space-y-1.5 border-t border-ink-black pt-4 font-ui text-sm sm:text-base">
               {analytics.tips.slice(0, 2).map((tip) => (
                 <li key={tip}>• {tip}</li>
               ))}
@@ -506,11 +576,11 @@ export function DashboardCanvas() {
         return (
           <section className="rounded-[25px] border border-ink-black bg-paper-white p-6 sm:p-8 h-full flex flex-col justify-between">
             <div>
-              <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-                PROTEKSI DARURAT
+              <p className="font-ui text-xs font-medium opacity-65">
+                Proteksi darurat
               </p>
-              <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-                DANA DARURAT ({efPct}%)
+              <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                Dana Darurat ({efPct}%)
               </h2>
               <p className="mt-3 font-display text-3xl font-light">
                 Aman ~{analytics.efMonthsCovered} / {profile.emergency_fund_months} bln
@@ -528,9 +598,9 @@ export function DashboardCanvas() {
             </div>
             <Link
               href="/planning"
-              className="mt-4 inline-flex items-center gap-1.5 font-mono-label text-[11px] uppercase underline underline-offset-4"
+              className="mt-4 inline-flex items-center gap-1.5 font-ui text-xs font-semibold underline underline-offset-4"
             >
-              ATUR DANA DARURAT <ArrowRight size={13} strokeWidth={1.5} />
+              Atur Dana Darurat <ArrowRight size={13} strokeWidth={1.5} />
             </Link>
           </section>
         );
@@ -542,24 +612,24 @@ export function DashboardCanvas() {
             <div>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-                    TARGET TABUNGAN
+                  <p className="font-ui text-xs font-medium opacity-65">
+                    Target tabungan
                   </p>
-                  <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-                    GOAL MENABUNG
+                  <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                    Goal Menabung
                   </h2>
                 </div>
                 <Link
                   href="/planning"
-                  className="rounded-[25px] border border-ink-black px-3.5 py-1 font-mono-label text-[10px] uppercase hover:bg-eclipse-green"
+                  className="rounded-[25px] border border-ink-black px-3.5 py-1 font-ui text-xs font-medium hover:bg-eclipse-green"
                 >
-                  KELOLA
+                  Kelola
                 </Link>
               </div>
 
               <div className="mt-4 space-y-3">
                 {goals.length === 0 ? (
-                  <p className="font-ui text-lg">Belum ada goal menabung.</p>
+                  <p className="font-ui text-base opacity-75">Belum ada goal menabung.</p>
                 ) : (
                   goals.slice(0, 3).map((g) => {
                     const pct = Math.min(
@@ -594,13 +664,13 @@ export function DashboardCanvas() {
         return (
           <section className="rounded-[25px] border border-ink-black bg-paper-white p-6 sm:p-8 h-full flex flex-col justify-between">
             <div>
-              <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-                KEWAJIBAN &amp; TAGIHAN
+              <p className="font-ui text-xs font-medium opacity-65">
+                Kewajiban &amp; tagihan
               </p>
-              <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-                UTANG &amp; PIUTANG
+              <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                Utang &amp; Piutang
               </h2>
-              <div className="mt-3 space-y-1 font-ui text-lg">
+              <div className="mt-3 space-y-1 font-ui text-base sm:text-lg">
                 <p>
                   Piutang Aktif:{" "}
                   <strong>{formatMoney(totals.activeReceivableTotal)}</strong>
@@ -608,16 +678,16 @@ export function DashboardCanvas() {
                 <p>
                   Utang Saya: <strong>{formatMoney(totals.activeDebtTotal)}</strong>
                 </p>
-                <p className="font-mono-label text-[11px] uppercase pt-1">
-                  {openDebts.length} ITEM BELUM LUNAS
+                <p className="font-ui text-xs opacity-70 pt-1">
+                  {openDebts.length} item belum lunas
                 </p>
               </div>
             </div>
             <Link
               href="/debts"
-              className="mt-4 inline-flex items-center gap-1.5 font-mono-label text-[11px] uppercase underline underline-offset-4"
+              className="mt-4 inline-flex items-center gap-1.5 font-ui text-xs font-semibold underline underline-offset-4"
             >
-              BUKA UTANG &amp; PIUTANG <ArrowRight size={13} strokeWidth={1.5} />
+              Buka Utang &amp; Piutang <ArrowRight size={13} strokeWidth={1.5} />
             </Link>
           </section>
         );
@@ -625,26 +695,26 @@ export function DashboardCanvas() {
 
       case "accounts_strip":
         return (
-          <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 h-full">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <div>
-                <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-                  DOMPET AKTIF
+          <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 h-full min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div className="min-w-0">
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Dompet aktif
                 </p>
-                <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                  AKUN &amp; CC
+                <h2 className="mt-0.5 font-display text-xl sm:text-2xl font-bold tracking-tight truncate">
+                  Akun &amp; CC
                 </h2>
               </div>
               <Link
                 href="/accounts"
-                className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.12em] hover:bg-eclipse-green"
+                className="inline-flex shrink-0 items-center gap-1 rounded-[25px] border border-ink-black px-3 py-1 font-ui text-xs font-medium hover:bg-eclipse-green"
               >
-                SEMUA <ArrowRight size={12} strokeWidth={1.5} />
+                Semua <ArrowRight size={12} strokeWidth={1.5} />
               </Link>
             </div>
 
             <div
-              className={`grid grid-cols-1 gap-3 ${
+              className={`grid grid-cols-1 gap-2.5 sm:gap-3 ${
                 config.size === "sm"
                   ? ""
                   : config.size === "md"
@@ -667,23 +737,23 @@ export function DashboardCanvas() {
                   return (
                     <div
                       key={acc.id}
-                      className={`rounded-[25px] border border-ink-black px-4 py-3 flex items-center justify-between gap-3 ${
+                      className={`rounded-[22px] border border-ink-black px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0 ${
                         isCC ? "bg-ink-black text-paper-white" : "bg-paper-white text-ink-black"
                       }`}
                     >
-                      <div className="min-w-0">
-                        <p className="font-mono-label text-[9px] uppercase tracking-[0.14em] flex items-center gap-1">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-ui text-[11px] opacity-70 flex items-center gap-1 truncate">
                           {ACCOUNT_TYPE_LABELS[acc.type]}
-                          {isCC && <CreditCard size={11} strokeWidth={1.5} />}
+                          {isCC && <CreditCard size={11} strokeWidth={1.5} className="shrink-0" />}
                         </p>
-                        <p className="font-ui text-lg font-bold truncate">{acc.name}</p>
+                        <p className="font-ui text-sm sm:text-base font-bold truncate">{acc.name}</p>
                         {isCC && acc.credit_limit && (
-                          <p className="font-mono-label text-[9px] uppercase opacity-80">
-                            {utilPct}% · TGL {acc.due_day ?? "-"}
+                          <p className="font-ui text-[11px] opacity-75 truncate">
+                            {utilPct}% · Tgl {acc.due_day ?? "-"}
                           </p>
                         )}
                       </div>
-                      <p className="font-ui text-lg font-bold shrink-0">
+                      <p className="font-ui text-sm sm:text-base font-bold whitespace-nowrap shrink-0">
                         {formatMoney(acc.balance)}
                       </p>
                     </div>
@@ -695,21 +765,21 @@ export function DashboardCanvas() {
 
       case "recent_transactions":
         return (
-          <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 h-full">
+          <section className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 h-full min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-ink-black">
               <div>
-                <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-                  RIWAYAT MUTASI
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Riwayat mutasi
                 </p>
-                <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                  TRANSAKSI TERBARU
+                <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+                  Transaksi Terbaru
                 </h2>
               </div>
               <Link
                 href="/transactions"
-                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-mono-label text-[10px] uppercase tracking-[0.14em] hover:bg-eclipse-green"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-3.5 py-1.5 font-ui text-xs font-medium hover:bg-eclipse-green"
               >
-                BUKU KAS <ArrowRight size={12} strokeWidth={1.5} />
+                Buku Kas <ArrowRight size={12} strokeWidth={1.5} />
               </Link>
             </div>
 
@@ -740,7 +810,7 @@ export function DashboardCanvas() {
                         {tx.merchant ||
                           (tx.category_id ? catMap.get(tx.category_id) : "Transfer")}
                       </p>
-                      <p className="font-mono-label text-[10px] uppercase tracking-[0.12em] opacity-75">
+                      <p className="font-ui text-xs opacity-70">
                         {accMap.get(tx.account_id) ?? "Akun"}
                         {tx.type === "transfer" && tx.to_account_id
                           ? ` → ${accMap.get(tx.to_account_id) ?? "Tujuan"}`
@@ -764,11 +834,11 @@ export function DashboardCanvas() {
       case "finance_notes":
         return (
           <section className="rounded-[25px] border border-ink-black bg-paper-white p-6 sm:p-8 h-full flex flex-col">
-            <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-              BLOK NOTION // TERSIMPAN OTOMATIS
+            <p className="font-ui text-xs font-medium opacity-65">
+              Catatan bebas · Tersimpan otomatis
             </p>
-            <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-              CATATAN KEUANGAN
+            <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+              Catatan Keuangan
             </h2>
             <textarea
               value={dashboardLayout.quickNote}
@@ -780,7 +850,7 @@ export function DashboardCanvas() {
               }
               rows={7}
               placeholder="Tulis pengingat belanja, target minggu ini, atau evaluasi cepat..."
-              className="mt-4 flex-1 w-full resize-none rounded-[25px] border border-ink-black bg-paper-white p-4 font-ui text-lg leading-[1.5] text-ink-black focus:outline-none focus:ring-2 focus:ring-ink-black"
+              className="mt-4 flex-1 w-full resize-none rounded-[25px] border border-ink-black bg-paper-white p-4 font-ui text-base leading-[1.5] text-ink-black focus:outline-none focus:ring-2 focus:ring-ink-black"
             />
           </section>
         );
@@ -790,11 +860,11 @@ export function DashboardCanvas() {
           <section className="rounded-[25px] border border-ink-black bg-paper-white p-6 sm:p-8 h-full">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="font-mono-label text-[11px] uppercase tracking-[0.2em]">
-                  JATUH TEMPO KARTU KREDIT
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Jatuh tempo kartu kredit
                 </p>
-                <h2 className="mt-1 font-ui text-2xl sm:text-3xl font-bold uppercase">
-                  JADWAL BULAN INI
+                <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                  Jadwal Bulan Ini
                 </h2>
               </div>
               <Calendar size={20} strokeWidth={1.25} />
@@ -802,7 +872,7 @@ export function DashboardCanvas() {
 
             <div className="mt-5 space-y-3">
               {activeCreditCards.length === 0 ? (
-                <p className="font-ui text-lg">Belum ada kartu kredit terdaftar.</p>
+                <p className="font-ui text-base opacity-75">Belum ada kartu kredit terdaftar.</p>
               ) : (
                 activeCreditCards.map((cc) => (
                   <div
@@ -811,8 +881,8 @@ export function DashboardCanvas() {
                   >
                     <div>
                       <p className="font-ui text-lg font-bold">{cc.name}</p>
-                      <p className="font-mono-label text-[11px] uppercase">
-                        JATUH TEMPO TANGGAL {cc.due_day ?? "-"}
+                      <p className="font-ui text-xs opacity-70">
+                        Jatuh tempo tanggal {cc.due_day ?? "-"}
                       </p>
                     </div>
                     <span className="font-ui text-xl font-bold">
@@ -823,9 +893,9 @@ export function DashboardCanvas() {
               )}
               <Link
                 href="/calendar"
-                className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2 font-ui text-sm font-medium uppercase tracking-[0.1em]"
+                className="inline-flex items-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2 font-ui text-sm font-medium"
               >
-                BUKA KALENDER PENUH <ArrowRight size={14} strokeWidth={1.5} />
+                Buka Kalender Penuh <ArrowRight size={14} strokeWidth={1.5} />
               </Link>
             </div>
           </section>
@@ -838,11 +908,11 @@ export function DashboardCanvas() {
       {/* Compact Minimalist Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[11px] uppercase tracking-[0.18em]">
-            RINGKASAN KEUANGAN · {activeMonth}
+          <p className="font-ui text-xs font-medium opacity-65">
+            Ringkasan keuangan · {activeMonth}
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
-            Halo, {profile.full_name}
+            Halo, {profile.full_name || profile.username}
           </h1>
         </div>
 
@@ -851,14 +921,14 @@ export function DashboardCanvas() {
             type="button"
             onClick={() => setEditMode((prev) => !prev)}
             aria-pressed={editMode}
-            className={`inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black px-4 py-2 font-ui text-xs font-medium transition-colors cursor-pointer ${
               editMode
                 ? "bg-ink-black text-paper-white"
                 : "bg-paper-white text-ink-black hover:bg-eclipse-green"
             }`}
           >
             <SlidersHorizontal size={14} strokeWidth={1.5} />
-            {editMode ? "SELESAI" : "ATUR LAYOUT"}
+            {editMode ? "Selesai" : "Atur Layout"}
           </button>
 
           {editMode && (
@@ -866,32 +936,32 @@ export function DashboardCanvas() {
               <button
                 type="button"
                 onClick={() => setCatalogOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] text-ink-black cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2 font-ui text-xs font-medium text-ink-black cursor-pointer"
               >
-                <LayoutGrid size={14} strokeWidth={1.5} /> + WIDGET
+                <LayoutGrid size={14} strokeWidth={1.5} /> + Widget
               </button>
               <button
                 type="button"
                 onClick={resetDashboardLayout}
-                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] hover:bg-eclipse-green cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2 font-ui text-xs font-medium hover:bg-eclipse-green cursor-pointer"
               >
-                <RotateCcw size={13} strokeWidth={1.5} /> RESET
+                <RotateCcw size={13} strokeWidth={1.5} /> Reset
               </button>
             </>
           )}
 
           <Link
             href="/transactions?action=new"
-            className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black hover:shadow-[inset_0_0_0_1px_#000000]"
+            className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2 font-ui text-sm font-semibold text-ink-black hover:shadow-[inset_0_0_0_1px_#000000]"
           >
-            <Plus size={15} strokeWidth={1.75} /> CATAT
+            <Plus size={15} strokeWidth={1.75} /> Catat
           </Link>
         </div>
       </div>
 
       {editMode && (
-        <div className="rounded-[25px] border-2 border-dashed border-ink-black bg-paper-white px-5 py-3 font-mono-label text-[11px] uppercase tracking-[0.12em]">
-          MODE EDIT — Seret gagang (⋮⋮) untuk ubah urutan, klik ukuran untuk resize, atau + WIDGET untuk tampilkan blok lainnya.
+        <div className="rounded-[25px] border-2 border-dashed border-ink-black bg-paper-white px-5 py-3 font-ui text-xs sm:text-sm">
+          <strong>Mode Edit</strong> — Seret gagang (⋮⋮) untuk ubah urutan, klik ukuran untuk resize, atau + Widget untuk tampilkan blok lainnya.
         </div>
       )}
 
@@ -905,7 +975,7 @@ export function DashboardCanvas() {
           items={visibleWidgets.map((w) => w.id)}
           strategy={rectSortingStrategy}
         >
-          <div className="grid grid-cols-1 md:grid-cols-6 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-stretch">
             {visibleWidgets.map((widget) => (
               <SortableWidgetShell
                 key={widget.id}
@@ -927,20 +997,20 @@ export function DashboardCanvas() {
           role="dialog"
           aria-modal="true"
           aria-label="Katalog Widget Dashboard"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
           onClick={() => setCatalogOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-[25px] border-2 border-ink-black bg-paper-white p-5 sm:p-7 max-h-[85dvh] overflow-y-auto"
+            className="w-full sm:max-w-2xl rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white p-5 sm:p-7 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-7 max-h-[86dvh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-4 border-b border-ink-black">
-              <div>
-                <p className="font-mono-label text-xs uppercase tracking-[0.2em]">
-                  KATALOG BLOK MODULAR
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-ink-black">
+              <div className="min-w-0">
+                <p className="font-ui text-xs font-medium opacity-65">
+                  Katalog blok modular
                 </p>
-                <h2 className="mt-1 font-ui text-3xl font-bold uppercase">
-                  PILIH WIDGET DASHBOARD
+                <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                  Pilih Widget Dashboard
                 </h2>
               </div>
               <button
@@ -967,11 +1037,11 @@ export function DashboardCanvas() {
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-label text-[10px] uppercase tracking-[0.16em]">
+                      <span className="font-ui text-xs font-medium opacity-75">
                         {meta.eyebrow}
                       </span>
-                      <span className="rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-mono-label text-[10px] uppercase">
-                        {isVisible ? "AKTIF" : "TERSEMBUNYI"}
+                      <span className="rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-ui text-[11px] font-medium">
+                        {isVisible ? "Aktif" : "Tersembunyi"}
                       </span>
                     </div>
                     <p className="mt-2 font-ui text-xl font-bold">{meta.title}</p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowDownLeft,
@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Search,
+  SlidersHorizontal,
   Split,
   Trash2,
   X,
@@ -62,6 +63,10 @@ export function TransactionsView() {
 
   // Filters
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [filtersOpen, setFiltersOpen] = useState(
+    Boolean(searchParams.get("accountId") || searchParams.get("categoryId"))
+  );
   const [filterType, setFilterType] = useState<"all" | TransactionType>(
     !shouldOpenFormInitially &&
       (initialTypeParam === "expense" || initialTypeParam === "income")
@@ -145,7 +150,7 @@ export function TransactionsView() {
   }, [toAccountId, destinationAccounts]);
 
   const filteredTxs = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return transactions.filter((tx) => {
       if (filterType !== "all" && tx.type !== filterType) return false;
       if (
@@ -162,7 +167,7 @@ export function TransactionsView() {
       }
       return true;
     });
-  }, [transactions, filterType, filterAccount, filterCategory, search, catMap, accMap]);
+  }, [transactions, filterType, filterAccount, filterCategory, deferredSearch, catMap, accMap]);
 
   const numericTotal = Math.round(Number(amount.replace(/[^\d]/g, "")) || 0);
   const totalSharesNum = useMemo(
@@ -219,10 +224,50 @@ export function TransactionsView() {
     setNote(tx.note);
     setOccurredDate(toLocalDateKey(tx.occurred_at, profile.timezone));
     setFormError(null);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const resetForm = () => {
+  // Sync URL query params when navigating to /transactions?... while already mounted
+  const searchParamsKey = searchParams.toString();
+  const [prevSearchParamsKey, setPrevSearchParamsKey] = useState(searchParamsKey);
+  if (searchParamsKey !== prevSearchParamsKey) {
+    setPrevSearchParamsKey(searchParamsKey);
+    const nextAction = searchParams.get("action");
+    const nextType = searchParams.get("type");
+    const nextAcc = searchParams.get("accountId") ?? "";
+    const nextCat = searchParams.get("categoryId") ?? "";
+    const nextDate = searchParams.get("date");
+    const nextToAcc = searchParams.get("toAccountId") ?? "";
+
+    const openFormFromQuery =
+      nextAction === "new" ||
+      Boolean(nextDate) ||
+      Boolean(nextToAcc) ||
+      nextType === "transfer";
+
+    if (openFormFromQuery) {
+      setShowForm(true);
+      setEditingId(null);
+      if (nextType === "transfer" || nextType === "income" || nextType === "expense") {
+        setTxType(nextType);
+      }
+      if (nextDate) setOccurredDate(nextDate);
+      if (nextToAcc) setToAccountId(nextToAcc);
+    }
+
+    setFilterAccount(nextAcc);
+    setFilterCategory(nextCat);
+    if (!openFormFromQuery) {
+      setFilterType(
+        nextType === "expense" || nextType === "income" ? nextType : "all"
+      );
+    }
+    if (nextAcc || nextCat) {
+      setFiltersOpen(true);
+    }
+    setPage(1);
+  }
+
+  const resetForm = useCallback(() => {
     setEditingId(null);
     setShowForm(false);
     setIsSplitBill(false);
@@ -231,7 +276,21 @@ export function TransactionsView() {
     setMerchant("");
     setNote("");
     setFormError(null);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!showForm) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        resetForm();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showForm, resetForm]);
+
+  const activeSecondaryFilterCount =
+    (filterAccount ? 1 : 0) + (filterCategory ? 1 : 0);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -368,8 +427,8 @@ export function TransactionsView() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            BUKU KAS · PEMASUKAN, PENGELUARAN, TRANSFER &amp; SPLIT BILL
+          <p className="font-ui text-xs font-medium opacity-65">
+            Buku kas · Pemasukan, pengeluaran, transfer &amp; split bill
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Transaksi &amp; Transfer
@@ -379,7 +438,7 @@ export function TransactionsView() {
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <a
             href={exportUrl}
-            className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] text-ink-black hover:bg-eclipse-green"
+            className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-xs font-medium text-ink-black hover:bg-eclipse-green"
           >
             <Download size={14} strokeWidth={1.5} /> CSV
           </a>
@@ -392,40 +451,42 @@ export function TransactionsView() {
                 setShowForm((prev) => !prev);
               }
             }}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
           >
             {showForm ? <X size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.75} />}
-            {showForm ? "TUTUP FORM" : "CATAT TRANSAKSI"}
+            {showForm ? "Tutup Form" : "Catat Transaksi"}
           </button>
         </div>
       </div>
 
-      {/* Minimalist AI Quick-Add & Receipt Scanner */}
-      <SmartAiInput compact />
+      {/* Minimalist AI Quick-Add & Receipt Scanner (tablet/desktop inline; mobile uses center + Catat sheet) */}
+      <div className="hidden md:block">
+        <SmartAiInput compact />
+      </div>
 
       {/* Filtered Summary Strip (2+1 on mobile, 3-col on sm+) */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+      <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4">
         <div className="col-span-2 sm:col-span-1 rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            PEMASUKAN (TERFILTER)
+          <p className="font-ui text-xs font-medium opacity-80">
+            Pemasukan (terfilter)
           </p>
-          <p className="mt-1.5 font-ui text-2xl sm:text-3xl font-bold leading-none break-words">
+          <p className="mt-1.5 font-ui text-[clamp(1.35rem,5.2vw,1.85rem)] font-bold leading-tight whitespace-nowrap truncate">
             +{formatMoney(filteredSummary.inc)}
           </p>
         </div>
-        <div className="rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            PENGELUARAN
+        <div className="rounded-[25px] border border-ink-black bg-ink-black p-3 sm:p-5 text-paper-white min-w-0">
+          <p className="font-ui text-xs font-medium opacity-75">
+            Pengeluaran
           </p>
-          <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+          <p className="mt-1.5 font-ui text-[clamp(0.875rem,3.6vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
             -{formatMoney(filteredSummary.exp)}
           </p>
         </div>
-        <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            SELISIH ({filteredTxs.length})
+        <div className="rounded-[25px] border border-ink-black bg-paper-white p-3 sm:p-5 min-w-0">
+          <p className="font-ui text-xs font-medium opacity-70">
+            Selisih ({filteredTxs.length})
           </p>
-          <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
+          <p className="mt-1.5 font-ui text-[clamp(0.875rem,3.6vw,1.65rem)] font-bold leading-tight whitespace-nowrap truncate">
             {filteredSummary.net >= 0 ? "+" : ""}
             {formatMoney(filteredSummary.net)}
           </p>
@@ -433,16 +494,29 @@ export function TransactionsView() {
       </section>
 
       <div className="space-y-6">
-        {/* On-Demand Entry / Edit Form */}
+        {/* Bottom Sheet / Modal Entry & Edit Form */}
         {showForm && (
-        <section className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 sm:p-6">
-          <div className="flex items-center justify-between gap-2">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingId ? "Ubah transaksi" : "Form transaksi baru"}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
+          onClick={resetForm}
+        >
+        <section
+          className="w-full sm:max-w-2xl rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 max-h-[92dvh] overflow-y-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex justify-center pb-2 sm:hidden" aria-hidden="true">
+            <span className="h-1 w-10 rounded-full bg-ink-black/25" />
+          </div>
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-ink-black/20">
             <div>
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-                {editingId ? "MODE EDIT TRANSAKSI" : "CATAT MUTASI BARU"}
+              <p className="font-ui text-xs font-medium opacity-65">
+                {editingId ? "Mode edit transaksi" : "Catat mutasi baru"}
               </p>
-              <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-                {editingId ? "UBAH TRANSAKSI" : "FORM TRANSAKSI"}
+              <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+                {editingId ? "Ubah Transaksi" : "Form Transaksi"}
               </h2>
             </div>
             <button
@@ -459,9 +533,9 @@ export function TransactionsView() {
           <div className="mt-5 grid grid-cols-3 gap-2" role="group" aria-label="Jenis transaksi">
             {(
               [
-                { id: "expense", label: "KELUAR" },
-                { id: "income", label: "MASUK" },
-                { id: "transfer", label: "TRANSFER" },
+                { id: "expense", label: "Keluar" },
+                { id: "income", label: "Masuk" },
+                { id: "transfer", label: "Transfer" },
               ] as const
             ).map((tab) => (
               <button
@@ -469,11 +543,11 @@ export function TransactionsView() {
                 type="button"
                 onClick={() => handleTypeSwitch(tab.id)}
                 aria-pressed={txType === tab.id}
-                className={`rounded-[25px] border border-ink-black py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] cursor-pointer transition-colors ${
+                className={`rounded-[25px] border border-ink-black py-2 font-ui text-xs font-medium cursor-pointer transition-colors ${
                   txType === tab.id
                     ? tab.id === "expense"
-                      ? "bg-ink-black text-paper-white"
-                      : "bg-eclipse-green text-ink-black"
+                      ? "bg-ink-black text-paper-white font-bold"
+                      : "bg-eclipse-green text-ink-black font-bold"
                     : "bg-paper-white text-ink-black hover:bg-eclipse-green/40"
                 }`}
               >
@@ -495,9 +569,9 @@ export function TransactionsView() {
             <div>
               <label
                 htmlFor="tx-amount"
-                className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                {isSplitBill ? "TOTAL DIBAYAR DARI AKUN (IDR)" : "NOMINAL (IDR)"}
+                {isSplitBill ? "Total dibayar dari akun (IDR)" : "Nominal (IDR)"}
               </label>
               <RupiahInput
                 id="tx-amount"
@@ -512,7 +586,7 @@ export function TransactionsView() {
             {txType === "expense" && !editingId && (
               <label className="flex items-center justify-between rounded-[25px] border border-ink-black px-4 py-2.5 cursor-pointer hover:bg-eclipse-green/30">
                 <span className="inline-flex items-center gap-2 font-ui text-base font-bold">
-                  <Split size={16} strokeWidth={1.5} /> Patungan / Split Bill (Otomatis Buat Piutang)
+                  <Split size={16} strokeWidth={1.5} /> Patungan / Split Bill (otomatis buat piutang)
                 </span>
                 <input
                   type="checkbox"
@@ -526,17 +600,17 @@ export function TransactionsView() {
             {txType === "expense" && isSplitBill && !editingId && (
               <div className="rounded-[25px] border border-ink-black bg-eclipse-green/35 p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="font-mono-label text-[11px] uppercase">
-                    DAFTAR PORSI TEMAN (MASUK PIUTANG)
+                  <p className="font-ui text-xs font-semibold">
+                    Daftar porsi teman (masuk piutang)
                   </p>
                   <button
                     type="button"
                     onClick={() =>
                       setShares((prev) => [...prev, { name: "", amount: "", due: "" }])
                     }
-                    className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-mono-label text-[10px] uppercase cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-ui text-xs font-medium cursor-pointer"
                   >
-                    <Plus size={12} strokeWidth={1.5} /> TEMAN
+                    <Plus size={12} strokeWidth={1.5} /> Teman
                   </button>
                 </div>
 
@@ -583,9 +657,9 @@ export function TransactionsView() {
                   </div>
                 ))}
 
-                <div className="border-t border-ink-black pt-2 font-mono-label text-[11px] uppercase space-y-0.5">
-                  <p>PENGELUARAN PRIBADI ANDA: {formatMoney(personalPortion)}</p>
-                  <p>OTOMATIS JADI PIUTANG: {formatMoney(totalSharesNum)}</p>
+                <div className="border-t border-ink-black pt-2 font-ui text-xs space-y-0.5">
+                  <p>Pengeluaran pribadi Anda: <strong>{formatMoney(personalPortion)}</strong></p>
+                  <p>Otomatis jadi piutang: <strong>{formatMoney(totalSharesNum)}</strong></p>
                 </div>
               </div>
             )}
@@ -593,9 +667,9 @@ export function TransactionsView() {
             <div>
               <label
                 htmlFor="tx-src-acc"
-                className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                {txType === "transfer" ? "AKUN SUMBER (NON-CC)" : "AKUN / DOMPET"}
+                {txType === "transfer" ? "Akun Sumber (Non-CC)" : "Akun / Dompet"}
               </label>
               <select
                 id="tx-src-acc"
@@ -615,9 +689,9 @@ export function TransactionsView() {
               <div>
                 <label
                   htmlFor="tx-dst-acc"
-                  className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                  className="block font-ui text-xs font-medium opacity-75"
                 >
-                  AKUN TUJUAN (E-WALLET / BANK / BAYAR CC)
+                  Akun Tujuan (E-Wallet / Bank / Bayar CC)
                 </label>
                 <select
                   id="tx-dst-acc"
@@ -637,9 +711,9 @@ export function TransactionsView() {
               <div>
                 <label
                   htmlFor="tx-cat"
-                  className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                  className="block font-ui text-xs font-medium opacity-75"
                 >
-                  KATEGORI
+                  Kategori
                 </label>
                 <select
                   id="tx-cat"
@@ -660,9 +734,9 @@ export function TransactionsView() {
               <div>
                 <label
                   htmlFor="tx-date"
-                  className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                  className="block font-ui text-xs font-medium opacity-75"
                 >
-                  TANGGAL
+                  Tanggal
                 </label>
                 <input
                   id="tx-date"
@@ -677,9 +751,9 @@ export function TransactionsView() {
               <div>
                 <label
                   htmlFor="tx-merchant"
-                  className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                  className="block font-ui text-xs font-medium opacity-75"
                 >
-                  MERCHANT / JUDUL
+                  Merchant / Judul
                 </label>
                 <input
                   id="tx-merchant"
@@ -695,9 +769,9 @@ export function TransactionsView() {
             <div>
               <label
                 htmlFor="tx-note"
-                className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                CATATAN
+                Catatan
               </label>
               <input
                 id="tx-note"
@@ -712,30 +786,32 @@ export function TransactionsView() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-3.5 font-ui text-lg font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
+              className="w-full rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-3.5 font-ui text-base font-bold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
             >
               {submitting
-                ? "MENYIMPAN..."
+                ? "Menyimpan..."
                 : editingId
-                  ? "SIMPAN PERUBAHAN"
+                  ? "Simpan Perubahan"
                   : isSplitBill
-                    ? "CATAT SPLIT BILL & PIUTANG"
+                    ? "Catat Split Bill & Piutang"
                     : txType === "transfer"
-                      ? "CATAT TRANSFER"
-                      : "SIMPAN TRANSAKSI"}
+                      ? "Catat Transfer"
+                      : "Simpan Transaksi"}
             </button>
           </form>
         </section>
+        </div>
         )}
 
         {/* Full-Width Filters & Ledger */}
         <section
           ref={ledgerRef}
-          className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4 scroll-mt-6"
+          className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 space-y-4 scroll-mt-6"
         >
-          <div className="space-y-3 pb-5 border-b border-ink-black">
-            <div className="flex items-center gap-3 rounded-[25px] border border-ink-black px-4 py-2.5">
-              <Search size={16} strokeWidth={1.5} />
+          <div className="space-y-3 pb-4 border-b border-ink-black">
+            {/* Search Input with Clear Button */}
+            <div className="flex items-center gap-2.5 rounded-[25px] border border-ink-black px-3.5 sm:px-4 py-2">
+              <Search size={16} strokeWidth={1.5} className="shrink-0 opacity-75" />
               <input
                 type="text"
                 value={search}
@@ -746,24 +822,75 @@ export function TransactionsView() {
                 placeholder="Cari merchant, catatan, kategori, atau akun..."
                 className="w-full bg-paper-white font-ui text-base focus:outline-none"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setPage(1);
+                  }}
+                  aria-label="Hapus pencarian"
+                  className="compact-chip-btn inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-ink-black/40 hover:bg-eclipse-green cursor-pointer"
+                >
+                  <X size={12} strokeWidth={1.75} />
+                </button>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <select
-                aria-label="Filter jenis"
-                value={filterType}
-                onChange={(e) => {
-                  setFilterType(e.target.value as "all" | TransactionType);
-                  setPage(1);
-                }}
-                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-mono-label text-xs uppercase"
-              >
-                <option value="all">SEMUA JENIS</option>
-                <option value="expense">PENGELUARAN</option>
-                <option value="income">PEMASUKAN</option>
-                <option value="transfer">TRANSFER</option>
-              </select>
+            {/* Quick Type Pill Rail + Mobile Collapsible Filter Trigger */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+                {(
+                  [
+                    { id: "all", label: "Semua" },
+                    { id: "expense", label: "Keluar" },
+                    { id: "income", label: "Masuk" },
+                    { id: "transfer", label: "Transfer" },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setFilterType(t.id);
+                      setPage(1);
+                    }}
+                    aria-pressed={filterType === t.id}
+                    className={`compact-chip-btn shrink-0 whitespace-nowrap rounded-[25px] border border-ink-black px-3 py-1.5 font-ui text-xs font-medium cursor-pointer transition-colors ${
+                      filterType === t.id
+                        ? t.id === "expense"
+                          ? "bg-ink-black text-paper-white font-bold"
+                          : "bg-eclipse-green text-ink-black font-bold"
+                        : "bg-paper-white text-ink-black hover:bg-eclipse-green/35"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
 
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((prev) => !prev)}
+                aria-expanded={filtersOpen}
+                className={`compact-chip-btn sm:hidden inline-flex shrink-0 items-center gap-1.5 rounded-[25px] border border-ink-black px-3 py-1.5 font-ui text-xs font-medium cursor-pointer transition-colors ${
+                  filtersOpen || activeSecondaryFilterCount > 0
+                    ? "bg-ink-black text-paper-white font-bold"
+                    : "bg-paper-white text-ink-black"
+                }`}
+              >
+                <SlidersHorizontal size={12} strokeWidth={1.75} aria-hidden="true" />
+                Filter
+                {activeSecondaryFilterCount > 0 ? ` (${activeSecondaryFilterCount})` : ""}
+              </button>
+            </div>
+
+            {/* Account & Category Selects (collapsible on mobile, always visible on sm+) */}
+            <div
+              className={`${
+                filtersOpen ? "grid" : "hidden sm:grid"
+              } grid-cols-1 gap-2.5 sm:grid-cols-2`}
+            >
               <select
                 aria-label="Filter akun"
                 value={filterAccount}
@@ -771,9 +898,9 @@ export function TransactionsView() {
                   setFilterAccount(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-mono-label text-xs uppercase"
+                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-xs font-medium"
               >
-                <option value="">SEMUA AKUN</option>
+                <option value="">Semua Akun</option>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -788,9 +915,9 @@ export function TransactionsView() {
                   setFilterCategory(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-mono-label text-xs uppercase"
+                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-xs font-medium"
               >
-                <option value="">SEMUA KATEGORI</option>
+                <option value="">Semua Kategori</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -809,110 +936,117 @@ export function TransactionsView() {
                   setFilterCategory("");
                   setPage(1);
                 }}
-                className="font-mono-label text-[11px] uppercase underline underline-offset-4 cursor-pointer"
+                className="font-ui text-xs font-medium underline underline-offset-4 cursor-pointer"
               >
-                RESET FILTER ({filteredTxs.length} HASIL)
+                Reset filter ({filteredTxs.length} hasil)
               </button>
             )}
           </div>
 
           {filteredTxs.length === 0 ? (
-            <div className="py-16 text-center">
-              <p className="font-display text-3xl font-light">
+            <div className="py-14 text-center">
+              <p className="font-display text-2xl sm:text-3xl font-light">
                 Tidak ada transaksi yang cocok.
               </p>
             </div>
           ) : (
             <>
-            <ul className="divide-y divide-ink-black">
+            <ul className="divide-y divide-ink-black/20">
               {paginatedTxs.map((tx) => (
                 <li
                   key={tx.id}
-                  className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 py-3.5 sm:py-4"
+                  className="ledger-row py-3 sm:py-3.5 flex items-start gap-2.5 sm:gap-3.5"
                 >
-                  <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                    <span
-                      className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-[25px] border border-ink-black ${
-                        tx.type === "income"
-                          ? "bg-eclipse-green text-ink-black"
-                          : tx.type === "transfer"
-                            ? "bg-paper-white text-ink-black"
-                            : "bg-ink-black text-paper-white"
-                      }`}
-                    >
-                      {tx.type === "income" ? (
-                        <ArrowDownLeft size={17} strokeWidth={1.5} />
-                      ) : tx.type === "transfer" ? (
-                        <ArrowLeftRight size={16} strokeWidth={1.5} />
-                      ) : (
-                        <ArrowUpRight size={17} strokeWidth={1.5} />
-                      )}
-                    </span>
+                  <span
+                    className={`mt-0.5 inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-[25px] border border-ink-black ${
+                      tx.type === "income"
+                        ? "bg-eclipse-green text-ink-black"
+                        : tx.type === "transfer"
+                          ? "bg-paper-white text-ink-black"
+                          : "bg-ink-black text-paper-white"
+                    }`}
+                  >
+                    {tx.type === "income" ? (
+                      <ArrowDownLeft size={16} strokeWidth={1.6} />
+                    ) : tx.type === "transfer" ? (
+                      <ArrowLeftRight size={15} strokeWidth={1.6} />
+                    ) : (
+                      <ArrowUpRight size={16} strokeWidth={1.6} />
+                    )}
+                  </span>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="font-ui text-lg sm:text-xl font-bold truncate">
-                          {tx.merchant ||
-                            (tx.category_id ? catMap.get(tx.category_id) : "Transfer")}
-                        </p>
-                        {tx.split_receivable_total > 0 && (
-                          <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-2 py-0.5 font-mono-label text-[9px] uppercase">
-                            SPLIT (PRIBADI {formatMoney(tx.amount - tx.split_receivable_total)})
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-ui text-sm truncate opacity-85">
-                        {tx.note || (tx.category_id ? catMap.get(tx.category_id) : "")}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {/* Top Line: Title + Right-Aligned Amount */}
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="font-ui text-base sm:text-lg font-bold leading-snug truncate">
+                        {tx.merchant ||
+                          (tx.category_id ? catMap.get(tx.category_id) : "Transfer")}
                       </p>
-                      <p className="mt-0.5 font-mono-label text-[10px] uppercase tracking-[0.12em] opacity-75">
-                        {accMap.get(tx.account_id) ?? "Akun"}
-                        {tx.type === "transfer" && tx.to_account_id
-                          ? ` → ${accMap.get(tx.to_account_id) ?? "Tujuan"}`
-                          : tx.category_id
-                            ? ` · ${catMap.get(tx.category_id) ?? ""}`
-                            : ""}{" "}
-                        · {formatShortDate(tx.occurred_at)} · {tx.source}
-                      </p>
+                      <span className="font-ui text-base sm:text-lg font-bold whitespace-nowrap shrink-0">
+                        {tx.type === "income"
+                          ? "+"
+                          : tx.type === "expense"
+                            ? "-"
+                            : "⇄ "}
+                        {formatMoney(tx.amount)}
+                      </span>
                     </div>
-                  </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-2 pl-12 sm:pl-0 shrink-0">
-                    <span className="font-ui text-lg sm:text-xl font-bold">
-                      {tx.type === "income"
-                        ? "+"
-                        : tx.type === "expense"
-                          ? "-"
-                          : "⇄ "}
-                      {formatMoney(tx.amount)}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {tx.receipt_path && (
+                    {/* Note / Split Badge + Meta + Compact Actions */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        {tx.note && (
+                          <p className="font-ui text-xs sm:text-sm truncate opacity-80">
+                            {tx.note}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <p className="font-ui text-xs opacity-70 truncate">
+                            {accMap.get(tx.account_id) ?? "Akun"}
+                            {tx.type === "transfer" && tx.to_account_id
+                              ? ` → ${accMap.get(tx.to_account_id) ?? "Tujuan"}`
+                              : tx.category_id
+                                ? ` · ${catMap.get(tx.category_id) ?? ""}`
+                                : ""}{" "}
+                            · {formatShortDate(tx.occurred_at)}
+                          </p>
+                          {tx.split_receivable_total > 0 && (
+                            <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-2 py-0.5 font-ui text-[10px] font-medium">
+                              Split (pribadi {formatMoney(tx.amount - tx.split_receivable_total)})
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {tx.receipt_path && (
+                          <button
+                            type="button"
+                            onClick={() => void openReceiptImage(tx.receipt_path!)}
+                            title="Lihat foto struk"
+                            aria-label="Lihat foto struk"
+                            className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black bg-eclipse-green cursor-pointer"
+                          >
+                            <FileImage size={13} strokeWidth={1.6} />
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => void openReceiptImage(tx.receipt_path!)}
-                          title="Lihat foto struk"
-                          aria-label="Lihat foto struk"
-                          className="compact-chip-btn inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[25px] border border-ink-black bg-eclipse-green cursor-pointer"
+                          onClick={() => startEdit(tx)}
+                          aria-label="Edit transaksi"
+                          className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
                         >
-                          <FileImage size={14} strokeWidth={1.5} />
+                          <Pencil size={13} strokeWidth={1.6} />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => startEdit(tx)}
-                        aria-label="Edit transaksi"
-                        className="compact-chip-btn inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
-                      >
-                        <Pencil size={14} strokeWidth={1.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void removeTransaction(tx.id)}
-                        aria-label="Hapus transaksi"
-                        className="compact-chip-btn inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
-                      >
-                        <Trash2 size={14} strokeWidth={1.5} />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => void removeTransaction(tx.id)}
+                          aria-label="Hapus transaksi"
+                          className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
+                        >
+                          <Trash2 size={13} strokeWidth={1.6} />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </li>
@@ -925,13 +1059,13 @@ export function TransactionsView() {
               className="pt-4 border-t border-ink-black flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3">
-                <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.12em]">
-                  MENAMPILKAN{" "}
+                <p className="font-ui text-xs opacity-75">
+                  Menampilkan{" "}
                   <strong>
                     {pageStartIdx + 1}–
                     {Math.min(pageStartIdx + pageSize, filteredTxs.length)}
                   </strong>{" "}
-                  DARI <strong>{filteredTxs.length}</strong> TRANSAKSI
+                  dari <strong>{filteredTxs.length}</strong> transaksi
                 </p>
 
                 <div className="flex items-center gap-1" role="group" aria-label="Jumlah per halaman">

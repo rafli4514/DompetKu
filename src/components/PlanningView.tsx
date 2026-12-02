@@ -94,10 +94,10 @@ function SortableGoalCard({
             {...attributes}
             {...listeners}
             aria-label={`Geser urutan goal ${goal.title}`}
-            className="inline-flex items-center gap-1.5 font-mono-label text-[11px] uppercase tracking-[0.14em] cursor-grab active:cursor-grabbing"
+            className="inline-flex items-center gap-1.5 font-ui text-xs font-medium cursor-grab active:cursor-grabbing"
           >
             <GripVertical size={15} strokeWidth={1.5} />
-            {goal.status === "completed" ? "TERCAPAI ✓" : `PROGRES ${pct}%`}
+            {goal.status === "completed" ? "Tercapai ✓" : `Progres ${pct}%`}
           </button>
 
           <button
@@ -128,10 +128,10 @@ function SortableGoalCard({
           />
         </div>
 
-        <div className="mt-3 flex flex-wrap justify-between gap-2 font-mono-label text-[10px] uppercase tracking-[0.12em]">
-          <span>DEADLINE: {goal.deadline ?? "FLEKSIBEL"}</span>
+        <div className="mt-3 flex flex-wrap justify-between gap-2 font-ui text-xs opacity-75">
+          <span>Target: {goal.deadline ?? "Fleksibel"}</span>
           {monthlyRequired !== null && (
-            <span>NABUNG ~{formatMoney(monthlyRequired)}/BLN</span>
+            <span>Nabung ~{formatMoney(monthlyRequired)}/bln</span>
           )}
         </div>
       </div>
@@ -140,9 +140,9 @@ function SortableGoalCard({
         <button
           type="button"
           onClick={() => onOpenDeposit(goal)}
-          className="mt-5 w-full rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 font-ui text-base font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
+          className="mt-5 w-full rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
         >
-          + SETOR DANA
+          + Setor Dana
         </button>
       )}
     </article>
@@ -184,9 +184,9 @@ function KanbanWishlistCard({
           {...attributes}
           {...listeners}
           aria-label={`Geser kartu wishlist ${item.title}`}
-          className="inline-flex items-center gap-1 font-mono-label text-[10px] uppercase tracking-[0.14em] cursor-grab active:cursor-grabbing"
+          className="inline-flex items-center gap-1 font-ui text-xs opacity-70 cursor-grab active:cursor-grabbing"
         >
-          <GripVertical size={14} strokeWidth={1.5} /> SERET
+          <GripVertical size={14} strokeWidth={1.5} /> Seret
         </button>
         <button
           type="button"
@@ -206,10 +206,10 @@ function KanbanWishlistCard({
         {item.notes && (
           <p className="mt-1 font-ui text-sm">{item.notes}</p>
         )}
-        <p className="mt-2 font-mono-label text-[10px] uppercase tracking-[0.12em]">
+        <p className="mt-2 font-ui text-xs opacity-70">
           {monthsToAfford
-            ? `ESTIMASI SIAP BELI ~${monthsToAfford} BULAN DARI SURPLUS`
-            : "BUTUH SURPLUS BULANAN POSITIF"}
+            ? `Estimasi siap beli ~${monthsToAfford} bulan dari surplus`
+            : "Butuh surplus bulanan positif"}
         </p>
       </div>
 
@@ -217,16 +217,16 @@ function KanbanWishlistCard({
         <button
           type="button"
           onClick={() => onConvertToGoal(item.id)}
-          className="rounded-[25px] border border-ink-black bg-paper-white py-1.5 font-mono-label text-[10px] uppercase hover:bg-eclipse-green cursor-pointer"
+          className="rounded-[25px] border border-ink-black bg-paper-white py-1.5 font-ui text-xs font-medium hover:bg-eclipse-green cursor-pointer"
         >
-          JADIKAN GOAL
+          Jadikan Goal
         </button>
         <button
           type="button"
           onClick={() => onMarkPurchased(item.id)}
-          className="rounded-[25px] border border-ink-black bg-eclipse-green py-1.5 font-mono-label text-[10px] uppercase text-ink-black cursor-pointer"
+          className="rounded-[25px] border border-ink-black bg-eclipse-green py-1.5 font-ui text-xs font-semibold text-ink-black cursor-pointer"
         >
-          SUDAH DIBELI
+          Sudah Dibeli
         </button>
       </div>
     </div>
@@ -264,7 +264,7 @@ function WishlistDropColumn({
       }`}
     >
       <div className="flex items-center justify-between pb-3 border-b border-ink-black">
-        <span className="font-mono-label text-xs uppercase tracking-[0.16em] font-bold">
+        <span className="font-ui text-xs font-bold">
           {PRIORITY_LABELS[priority]}
         </span>
         <span className="rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-mono-label text-[10px]">
@@ -278,8 +278,8 @@ function WishlistDropColumn({
       >
         <div className="mt-4 space-y-3 flex-1">
           {items.length === 0 ? (
-            <p className="py-12 text-center font-mono-label text-[11px] uppercase tracking-[0.14em] opacity-60">
-              TARIK WISHLIST KE KOLOM INI
+            <p className="py-12 text-center font-ui text-xs opacity-60">
+              Tarik wishlist ke kolom ini
             </p>
           ) : (
             items.map((item) => (
@@ -521,8 +521,8 @@ export function PlanningView() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            DANA DARURAT · GOAL MENABUNG · WISHLIST KANBAN
+          <p className="font-ui text-xs font-medium opacity-65">
+            Dana darurat · Goal menabung · Wishlist kanban
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Perencanaan Keuangan
@@ -533,14 +533,14 @@ export function PlanningView() {
           <button
             type="button"
             onClick={() => setShowCreateForm((prev) => !prev)}
-            className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-medium uppercase tracking-[0.1em] text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
           >
             <Plus size={15} strokeWidth={1.75} />
             {showCreateForm
-              ? "TUTUP FORM"
+              ? "Tutup Form"
               : tab === "goals"
-                ? "BUAT GOAL"
-                : "TAMBAH WISHLIST"}
+                ? "Buat Goal"
+                : "Tambah Wishlist"}
           </button>
         )}
       </div>
@@ -549,9 +549,9 @@ export function PlanningView() {
       <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2" role="tablist" aria-label="Modul perencanaan">
         {(
           [
-            { id: "emergency", label: "DARURAT", icon: ShieldCheck },
-            { id: "goals", label: `GOAL (${goals.length})`, icon: Target },
-            { id: "wishlist", label: `WISH (${plannedWishlist.length})`, icon: Sparkles },
+            { id: "emergency", label: "Darurat", icon: ShieldCheck },
+            { id: "goals", label: `Goal (${goals.length})`, icon: Target },
+            { id: "wishlist", label: `Wishlist (${plannedWishlist.length})`, icon: Sparkles },
           ] as const
         ).map((t) => {
           const Icon = t.icon;
@@ -566,7 +566,7 @@ export function PlanningView() {
                 setTab(t.id);
                 setShowCreateForm(false);
               }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black px-2.5 sm:px-4 py-2 font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.06em] sm:tracking-[0.12em] cursor-pointer transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black px-2.5 sm:px-4 py-2 font-ui text-xs font-medium cursor-pointer transition-colors ${
                 active
                   ? "bg-eclipse-green text-ink-black font-bold"
                   : "bg-paper-white text-ink-black hover:bg-eclipse-green/35"
@@ -583,8 +583,8 @@ export function PlanningView() {
       {tab === "emergency" && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <section className="lg:col-span-7 rounded-[25px] border border-ink-black bg-eclipse-green p-5 sm:p-7 shadow-[0_0_30px_6px_rgba(161,254,160,0.4)] space-y-4">
-            <p className="font-mono-label text-[10px] sm:text-xs uppercase tracking-[0.18em]">
-              KETAHANAN DANA DARURAT
+            <p className="font-ui text-xs font-medium opacity-80">
+              Ketahanan dana darurat
             </p>
             <h2 className="font-display text-3xl sm:text-5xl font-light leading-tight">
               Aman untuk ~{analytics.efMonthsCovered} bulan hidup.
@@ -608,8 +608,8 @@ export function PlanningView() {
             </div>
 
             <div className="pt-4 border-t border-ink-black/40">
-              <p className="font-mono-label text-[11px] uppercase tracking-[0.16em]">
-                AKUN PENYIMPAN DANA DARURAT
+              <p className="font-ui text-xs font-semibold opacity-80">
+                Akun penyimpan dana darurat
               </p>
               <ul className="mt-2 space-y-1.5 font-ui text-lg">
                 {accounts
@@ -623,9 +623,9 @@ export function PlanningView() {
               </ul>
               <Link
                 href="/accounts"
-                className="mt-4 inline-block font-mono-label text-xs uppercase underline underline-offset-4"
+                className="mt-4 inline-block font-ui text-xs font-semibold underline underline-offset-4"
               >
-                TAMBAH / TANDAI AKUN DANA DARURAT DI MENU AKUN →
+                Tambah / tandai akun dana darurat di menu Akun →
               </Link>
             </div>
           </section>
@@ -634,11 +634,11 @@ export function PlanningView() {
             onSubmit={handleSaveEmergencyConfig}
             className="lg:col-span-5 rounded-[25px] border border-ink-black bg-paper-white p-6 sm:p-8 space-y-4"
           >
-            <p className="font-mono-label text-xs uppercase tracking-[0.2em]">
-              KALKULATOR TARGET IDEAL
+            <p className="font-ui text-xs font-medium opacity-65">
+              Kalkulator target ideal
             </p>
-            <h3 className="font-ui text-2xl font-bold uppercase">
-              ATUR TARGET DANA DARURAT
+            <h3 className="font-display text-2xl font-bold tracking-tight">
+              Atur Target Dana Darurat
             </h3>
             <p className="font-ui text-base">
               Pengeluaran efektif bulan ini:{" "}
@@ -648,9 +648,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="ef-mult"
-                className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                PENGALI BULAN PENGELUARAN (1–24 BULAN)
+                Pengali bulan pengeluaran (1–24 bulan)
               </label>
               <div className="mt-2 flex gap-2">
                 {[3, 6, 12].map((m) => (
@@ -661,13 +661,13 @@ export function PlanningView() {
                       setEfMonthsInput(String(m));
                       setEfManualInput("");
                     }}
-                    className={`rounded-[25px] border border-ink-black px-4 py-1.5 font-mono-label text-xs cursor-pointer ${
+                    className={`rounded-[25px] border border-ink-black px-4 py-1.5 font-ui text-xs font-medium cursor-pointer ${
                       Number(efMonthsInput) === m && !efManualInput
-                        ? "bg-eclipse-green"
+                        ? "bg-eclipse-green font-bold"
                         : "bg-paper-white"
                     }`}
                   >
-                    {m}X BULAN
+                    {m}x bulan
                   </button>
                 ))}
               </div>
@@ -685,9 +685,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="ef-manual"
-                className="block font-mono-label text-xs uppercase tracking-[0.16em]"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                TARGET MANUAL OPSIONAL (KOSONGKAN UNTUK OTOMATIS)
+                Target manual opsional (kosongkan untuk otomatis)
               </label>
               <RupiahInput
                 id="ef-manual"
@@ -700,9 +700,9 @@ export function PlanningView() {
 
             <button
               type="submit"
-              className="w-full rounded-[25px] border border-ink-black bg-eclipse-green py-3 font-ui text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+              className="w-full rounded-[25px] border border-ink-black bg-eclipse-green py-3 font-ui text-sm font-semibold cursor-pointer"
             >
-              SIMPAN KONFIGURASI DARURAT
+              Simpan Konfigurasi Darurat
             </button>
           </form>
         </div>
@@ -719,9 +719,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="g-title"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                NAMA GOAL
+                Nama Goal
               </label>
               <input
                 id="g-title"
@@ -736,9 +736,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="g-target"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                TARGET NOMINAL (IDR)
+                Target Nominal (IDR)
               </label>
               <RupiahInput
                 id="g-target"
@@ -752,9 +752,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="g-date"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                TARGET TANGGAL
+                Target Tanggal
               </label>
               <input
                 id="g-date"
@@ -767,9 +767,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="g-acc"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                AKUN PENYIMPAN (OPSIONAL)
+                Akun Penyimpan (Opsional)
               </label>
               <select
                 id="g-acc"
@@ -787,9 +787,9 @@ export function PlanningView() {
             </div>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 px-5 font-ui text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 px-5 font-ui text-sm font-semibold cursor-pointer"
             >
-              <Plus size={16} strokeWidth={1.75} /> BUAT GOAL
+              <Plus size={16} strokeWidth={1.75} /> Buat Goal
             </button>
           </form>
           )}
@@ -800,8 +800,8 @@ export function PlanningView() {
               className="rounded-[25px] border-2 border-ink-black bg-eclipse-green p-4 sm:p-6 flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3 sm:gap-4"
             >
               <div className="w-full sm:flex-1 sm:min-w-[200px]">
-                <p className="font-mono-label text-xs uppercase">
-                  SETOR KE GOAL: {depositGoal.title}
+                <p className="font-ui text-xs font-semibold">
+                  Setor ke goal: {depositGoal.title}
                 </p>
                 <RupiahInput
                   required
@@ -813,8 +813,8 @@ export function PlanningView() {
               </div>
               {depositGoal.linked_account_id && (
                 <div className="w-full sm:w-auto sm:min-w-[200px]">
-                  <p className="font-mono-label text-xs uppercase">
-                    TRANSFER DARI AKUN
+                  <p className="font-ui text-xs font-semibold">
+                    Transfer dari akun
                   </p>
                   <select
                     value={depositSrcAcc}
@@ -831,16 +831,16 @@ export function PlanningView() {
               )}
               <button
                 type="submit"
-                className="rounded-[25px] border border-ink-black bg-ink-black text-paper-white px-6 py-2.5 font-ui text-base uppercase cursor-pointer"
+                className="rounded-[25px] border border-ink-black bg-ink-black text-paper-white px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer"
               >
-                KONFIRMASI SETOR
+                Konfirmasi Setor
               </button>
               <button
                 type="button"
                 onClick={() => setDepositGoal(null)}
-                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-base uppercase cursor-pointer"
+                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer"
               >
-                BATAL
+                Batal
               </button>
             </form>
           )}
@@ -883,9 +883,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="w-title"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                BARANG / KEINGINAN
+                Barang / Keinginan
               </label>
               <input
                 id="w-title"
@@ -900,9 +900,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="w-price"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                ESTIMASI HARGA (IDR)
+                Estimasi Harga (IDR)
               </label>
               <RupiahInput
                 id="w-price"
@@ -916,9 +916,9 @@ export function PlanningView() {
             <div>
               <label
                 htmlFor="w-prio"
-                className="block font-mono-label text-xs uppercase"
+                className="block font-ui text-xs font-medium opacity-75"
               >
-                PRIORITAS AWAL
+                Prioritas Awal
               </label>
               <select
                 id="w-prio"
@@ -933,15 +933,15 @@ export function PlanningView() {
             </div>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 px-5 font-ui text-base font-medium uppercase tracking-[0.1em] cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green py-2.5 px-5 font-ui text-sm font-semibold cursor-pointer"
             >
-              <ShoppingBag size={16} strokeWidth={1.5} /> TAMBAH WISHLIST
+              <ShoppingBag size={16} strokeWidth={1.5} /> Tambah Wishlist
             </button>
           </form>
           )}
 
-          <p className="font-mono-label text-xs uppercase tracking-[0.16em]">
-            KANBAN ALA NOTION — Seret kartu antar kolom untuk mengubah prioritas secara langsung.
+          <p className="font-ui text-xs opacity-70">
+            Seret kartu antar kolom untuk mengubah prioritas secara langsung.
           </p>
 
           <DndContext
@@ -979,8 +979,8 @@ export function PlanningView() {
 
           {wishlist.some((w) => w.status !== "planned") && (
             <div className="rounded-[25px] border border-ink-black bg-paper-white p-5">
-              <p className="font-mono-label text-xs uppercase tracking-[0.16em]">
-                RIWAYAT WISHLIST TERPENUHI / DIKONVERSI
+              <p className="font-ui text-xs font-semibold opacity-70">
+                Riwayat wishlist terpenuhi / dikonversi
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {wishlist

@@ -9,7 +9,10 @@ drop trigger if exists on_auth_user_created on auth.users;
 drop function if exists public.handle_new_user() cascade;
 
 drop function if exists public.rpc_ensure_user_workspace(text) cascade;
+drop function if exists public.rpc_ensure_user_workspace(text, text) cascade;
+drop function if exists public.rpc_delete_user_account() cascade;
 drop function if exists public.rpc_create_account(text, text, bigint, bigint, smallint, smallint, boolean) cascade;
+drop function if exists public.rpc_delete_account(uuid, boolean) cascade;
 drop function if exists public.rpc_record_transaction(text, uuid, uuid, uuid, bigint, text, text, timestamptz, text, jsonb, text, text) cascade;
 drop function if exists public.rpc_update_transaction(uuid, text, uuid, uuid, uuid, bigint, text, text, timestamptz) cascade;
 drop function if exists public.rpc_delete_transaction(uuid) cascade;

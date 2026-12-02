@@ -34,6 +34,19 @@ export async function loadWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
     clerkEmail.split("@")[0] ||
     "Pengguna";
 
+  const rawClerkUsername = (
+    clerkUser?.username ||
+    clerkEmail.split("@")[0] ||
+    clerkFullName
+  )
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, 20);
+  const clerkUsername =
+    rawClerkUsername.length >= 3
+      ? rawClerkUsername
+      : `u_${userId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 14)}`;
+
   if (!isSupabaseConfigured()) {
     if (process.env.NODE_ENV === "production") {
       throw new Error(
@@ -45,6 +58,7 @@ export async function loadWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
       profile: {
         ...PREVIEW_WORKSPACE.profile,
         id: userId,
+        username: clerkUsername || PREVIEW_WORKSPACE.profile.username,
         full_name: clerkFullName,
         email: clerkEmail || PREVIEW_WORKSPACE.profile.email,
       },
@@ -59,6 +73,7 @@ export async function loadWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
   // Ensure Clerk user has an initialized DompetKu workspace (profile, starter accounts & categories)
   const { error: ensureErr } = await supabase.rpc("rpc_ensure_user_workspace", {
     p_full_name: clerkFullName,
+    p_username: clerkUsername,
   });
   if (ensureErr) {
     console.error("[DompetKu] rpc_ensure_user_workspace failed:", ensureErr.message);
@@ -143,6 +158,7 @@ export async function loadWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
   const rawProfile = profileRes.data;
   const profile: UserProfile = {
     id: userId,
+    username: rawProfile?.username || clerkUsername,
     full_name: rawProfile?.full_name || clerkFullName,
     email: clerkEmail,
     currency: rawProfile?.currency ?? "IDR",

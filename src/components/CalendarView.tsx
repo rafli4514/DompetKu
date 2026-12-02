@@ -19,7 +19,11 @@ import {
   getMonthKey,
   toLocalDateKey,
 } from "@/lib/analytics";
-import { CashflowBarChart, IncomeExpenseBreakdownChart } from "./EclipseCharts";
+import {
+  DynamicCashflowBarChart,
+  DynamicExpenseByCategoryBarChart,
+  DynamicIncomeExpenseBreakdownChart,
+} from "./DynamicCharts";
 import { useWorkspace } from "./WorkspaceProvider";
 
 const DAY_HEADERS = ["SEN", "SEL", "RAB", "KAM", "JUM", "SAB", "MIN"];
@@ -380,8 +384,8 @@ export function CalendarView() {
       {/* Compact Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="font-mono-label text-[10px] sm:text-[11px] uppercase tracking-[0.18em]">
-            KALENDER, HEATMAP &amp; ANALITIK ARUS KAS
+          <p className="font-ui text-xs font-medium opacity-65">
+            Kalender, heatmap &amp; analitik arus kas
           </p>
           <h1 className="mt-1 font-display eclipse-page-title font-light">
             Kalender &amp; Grafik
@@ -397,7 +401,7 @@ export function CalendarView() {
           >
             <ChevronLeft size={17} strokeWidth={1.5} />
           </button>
-          <span className="flex-1 sm:flex-none text-center rounded-[25px] border border-ink-black bg-eclipse-green px-4 sm:px-5 py-2 font-mono-label text-[11px] uppercase tracking-[0.14em] truncate">
+          <span className="flex-1 sm:flex-none text-center rounded-[25px] border border-ink-black bg-eclipse-green px-4 sm:px-5 py-2 font-ui text-xs font-semibold truncate">
             {formatMonthLabel(year, month)}
           </span>
           <button
@@ -414,24 +418,24 @@ export function CalendarView() {
       {/* Compact Monthly Summary Strip */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <div className="col-span-2 sm:col-span-1 rounded-[25px] border border-ink-black bg-eclipse-green p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            TOTAL PEMASUKAN
+          <p className="font-ui text-xs font-medium opacity-80">
+            Total Pemasukan
           </p>
           <p className="mt-1.5 font-ui text-2xl sm:text-3xl font-bold leading-none break-words">
             +{formatMoney(analytics.totalIncome)}
           </p>
         </div>
         <div className="rounded-[25px] border border-ink-black bg-ink-black p-4 sm:p-5 text-paper-white min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            PENGELUARAN
+          <p className="font-ui text-xs font-medium opacity-75">
+            Pengeluaran
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             -{formatMoney(analytics.totalExpense)}
           </p>
         </div>
         <div className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-5 min-w-0">
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.14em]">
-            SELISIH BERSIH
+          <p className="font-ui text-xs font-medium opacity-70">
+            Selisih Bersih
           </p>
           <p className="mt-1.5 font-ui text-xl sm:text-3xl font-bold leading-none break-words">
             {analytics.netCashflow >= 0 ? "+" : ""}
@@ -446,14 +450,14 @@ export function CalendarView() {
           {/* Heatmap Mode Switcher & Legend */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2 border-b border-ink-black">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Mode heatmap kalender">
-              <span className="inline-flex items-center gap-1 font-mono-label text-[10px] uppercase tracking-[0.14em] mr-1">
-                <Flame size={13} strokeWidth={1.6} aria-hidden="true" /> HEATMAP:
+              <span className="inline-flex items-center gap-1 font-ui text-xs font-medium opacity-75 mr-1">
+                <Flame size={13} strokeWidth={1.6} aria-hidden="true" /> Heatmap:
               </span>
               {(
                 [
-                  { id: "expense", label: "PENGELUARAN" },
-                  { id: "income", label: "PEMASUKAN" },
-                  { id: "activity", label: "AKTIVITAS" },
+                  { id: "expense", label: "Pengeluaran" },
+                  { id: "income", label: "Pemasukan" },
+                  { id: "activity", label: "Aktivitas" },
                 ] as const
               ).map((m) => (
                 <button
@@ -461,7 +465,7 @@ export function CalendarView() {
                   type="button"
                   onClick={() => setHeatmapMetric(m.id)}
                   aria-pressed={heatmapMetric === m.id}
-                  className={`compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-mono-label text-[10px] uppercase tracking-[0.1em] transition-colors cursor-pointer ${
+                  className={`compact-chip-btn rounded-[25px] border border-ink-black px-3 py-1 font-ui text-xs font-medium transition-colors cursor-pointer ${
                     heatmapMetric === m.id
                       ? "bg-ink-black text-paper-white"
                       : "bg-paper-white text-ink-black hover:bg-eclipse-green"
@@ -472,8 +476,8 @@ export function CalendarView() {
               ))}
             </div>
 
-            <div className="flex items-center gap-1.5 font-mono-label text-[9px] uppercase tracking-[0.12em]">
-              <span>RENDAH</span>
+            <div className="flex items-center gap-1.5 font-ui text-[11px] opacity-75">
+              <span>Rendah</span>
               {([0, 1, 2, 3, 4] as const).map((lvl) => (
                 <span
                   key={lvl}
@@ -481,7 +485,7 @@ export function CalendarView() {
                   className={`inline-block h-3.5 w-3.5 rounded-[5px] border ${heatLegendSwatch(lvl)}`}
                 />
               ))}
-              <span>PUNCAK</span>
+              <span>Puncak</span>
             </div>
           </div>
 
@@ -489,7 +493,7 @@ export function CalendarView() {
             {DAY_HEADERS.map((d) => (
               <div
                 key={d}
-                className="text-center font-mono-label text-[9px] sm:text-[10px] uppercase tracking-[0.08em] sm:tracking-[0.14em]"
+                className="text-center font-ui text-[11px] font-medium opacity-70"
               >
                 {d}
               </div>
@@ -593,21 +597,21 @@ export function CalendarView() {
           </div>
 
           {/* Monthly Heatmap Insights Footer */}
-          <div className="pt-2.5 border-t border-ink-black flex flex-wrap items-center justify-between gap-2 font-mono-label text-[10px] uppercase tracking-[0.12em]">
+          <div className="pt-2.5 border-t border-ink-black flex flex-wrap items-center justify-between gap-2 font-ui text-xs opacity-80">
             <span>
-              PUNCAK:{" "}
+              Puncak:{" "}
               <strong>
                 {monthHeatStats.peakDate
                   ? `${monthHeatStats.peakDate.slice(8, 10)} ${SHORT_MONTHS_ID[month]} (${formatMetricSummary(monthHeatStats.maxVal)})`
-                  : "BELUM ADA"}
+                  : "Belum ada"}
               </strong>
             </span>
             <div className="flex flex-wrap items-center gap-3">
               <span>
-                AKTIF: <strong>{monthHeatStats.activeDays}/{daysInMonth} HARI</strong>
+                Aktif: <strong>{monthHeatStats.activeDays}/{daysInMonth} hari</strong>
               </span>
               <span>
-                NO-SPEND: <strong>{monthHeatStats.noSpendDays} HARI</strong>
+                Tanpa belanja: <strong>{monthHeatStats.noSpendDays} hari</strong>
               </span>
             </div>
           </div>
@@ -617,23 +621,23 @@ export function CalendarView() {
         <section className="lg:col-span-4 rounded-[25px] border border-ink-black bg-paper-white p-5 flex flex-col gap-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-ink-black">
             <div>
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.16em]">
-                DETAIL TANGGAL · {selectedDayTxs.length} TRANSAKSI
+              <p className="font-ui text-xs opacity-65">
+                Detail tanggal · {selectedDayTxs.length} transaksi
               </p>
               <h2 className="mt-0.5 font-ui text-2xl font-bold">{selectedDay}</h2>
             </div>
             <Link
               href={`/transactions?date=${selectedDay}&action=new`}
-              className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-1.5 font-mono-label text-[10px] uppercase"
+              className="inline-flex items-center gap-1 rounded-[25px] border border-ink-black bg-eclipse-green px-3.5 py-1.5 font-ui text-xs font-semibold"
             >
-              <Plus size={12} strokeWidth={1.75} /> CATAT
+              <Plus size={12} strokeWidth={1.75} /> Catat
             </Link>
           </div>
 
           {selectedDayCCs.length > 0 && (
             <div className="rounded-[25px] border border-ink-black bg-ink-black p-3.5 text-paper-white">
-              <p className="font-mono-label text-[10px] uppercase tracking-[0.14em] flex items-center gap-1.5">
-                <CreditCard size={12} strokeWidth={1.5} /> JATUH TEMPO
+              <p className="font-ui text-xs font-medium opacity-80 flex items-center gap-1.5">
+                <CreditCard size={12} strokeWidth={1.5} /> Jatuh tempo
               </p>
               <p className="mt-1 font-ui text-base font-bold">
                 {selectedDayCCs.join(", ")}
@@ -654,7 +658,7 @@ export function CalendarView() {
                       {tx.merchant ||
                         (tx.category_id ? catMap.get(tx.category_id) : "Transfer")}
                     </p>
-                    <p className="font-mono-label text-[10px] uppercase opacity-75 truncate">
+                    <p className="font-ui text-xs opacity-70 truncate">
                       {accMap.get(tx.account_id) ?? "Akun"}
                       {tx.type === "transfer" && tx.to_account_id
                         ? ` → ${accMap.get(tx.to_account_id) ?? "Tujuan"}`
@@ -678,25 +682,25 @@ export function CalendarView() {
       <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-              POLA 16 MINGGU TERAKHIR — KLIK KOTAK UNTUK BUKA TANGGAL
+            <p className="font-ui text-xs font-medium opacity-65">
+              Pola 16 minggu terakhir — klik kotak untuk buka tanggal
             </p>
-            <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-              HEATMAP AKTIVITAS{" "}
+            <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+              Heatmap Aktivitas{" "}
               {heatmapMetric === "expense"
-                ? "PENGELUARAN"
+                ? "Pengeluaran"
                 : heatmapMetric === "income"
-                  ? "PEMASUKAN"
-                  : "TRANSAKSI"}
+                  ? "Pemasukan"
+                  : "Transaksi"}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 font-mono-label text-[10px] uppercase">
+          <div className="flex flex-wrap items-center gap-2 font-ui text-xs">
             <span className="rounded-[25px] border border-ink-black px-3 py-1">
-              RATA-RATA HARI AKTIF: <strong>{formatMetricSummary(rollingHeatmap.avgActive)}</strong>
+              Rata-rata hari aktif: <strong>{formatMetricSummary(rollingHeatmap.avgActive)}</strong>
             </span>
             <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-3 py-1 text-ink-black">
-              NO-SPEND: <strong>{rollingHeatmap.noSpendCount}/112 HARI</strong>
+              Tanpa belanja: <strong>{rollingHeatmap.noSpendCount}/112 hari</strong>
             </span>
           </div>
         </div>
@@ -709,7 +713,7 @@ export function CalendarView() {
               {rollingHeatmap.weeks.map((wk, wIdx) => (
                 <span
                   key={`wk-lbl-${wIdx}`}
-                  className="font-mono-label text-[9px] uppercase tracking-[0.08em] text-center"
+                  className="font-ui text-[10px] opacity-70 text-center"
                 >
                   {wk.monthLabel ?? ""}
                 </span>
@@ -722,7 +726,7 @@ export function CalendarView() {
                 key={`hm-row-${dayLabel}`}
                 className="grid grid-cols-[28px_repeat(16,minmax(20px,1fr))] gap-1.5 items-center"
               >
-                <span className="font-mono-label text-[9px] uppercase opacity-75">
+                <span className="font-ui text-[10px] opacity-70">
                   {dowIdx % 2 === 0 ? dayLabel : ""}
                 </span>
                 {rollingHeatmap.weeks.map((wk, wIdx) => {
@@ -761,14 +765,14 @@ export function CalendarView() {
       {/* Interactive Cashflow Chart */}
       <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
         <div>
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-            ARUS KAS — KLIK BATANG HARIAN UNTUK PINDAH TANGGAL
+          <p className="font-ui text-xs font-medium opacity-65">
+            Arus kas — klik batang harian untuk pindah tanggal
           </p>
-          <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-            GRAFIK PEMASUKAN VS PENGELUARAN
+          <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+            Grafik Pemasukan vs Pengeluaran
           </h2>
         </div>
-        <CashflowBarChart
+        <DynamicCashflowBarChart
           data={chartDays}
           weeklyData={weeklyTrend}
           monthlyData={monthlyTrend}
@@ -781,17 +785,36 @@ export function CalendarView() {
         />
       </section>
 
+      {/* Expense by Category Bar Chart */}
+      <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
+        <div>
+          <p className="font-ui text-xs font-medium opacity-65">
+            Diagram batang pengeluaran — {formatMonthLabel(year, month)}
+          </p>
+          <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+            Pengeluaran Setiap Kategori
+          </h2>
+        </div>
+        <DynamicExpenseByCategoryBarChart
+          data={analytics.categoryBreakdown}
+          allExpenseCategories={categories}
+          budgets={budgets.filter((b) => b.period_month === `${monthKey}-01`)}
+          totalExpense={analytics.totalExpense}
+          defaultOrientation="vertical"
+        />
+      </section>
+
       {/* Income & Expense Category Breakdown */}
       <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
         <div>
-          <p className="font-mono-label text-[10px] uppercase tracking-[0.18em]">
-            RINCIAN KATEGORI — {formatMonthLabel(year, month)}
+          <p className="font-ui text-xs font-medium opacity-65">
+            Rincian kategori — {formatMonthLabel(year, month)}
           </p>
-          <h2 className="mt-0.5 font-ui text-2xl font-bold uppercase">
-            PENGELUARAN &amp; PEMASUKAN APA SAJA
+          <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
+            Pengeluaran &amp; Pemasukan
           </h2>
         </div>
-        <IncomeExpenseBreakdownChart
+        <DynamicIncomeExpenseBreakdownChart
           expenseData={analytics.categoryBreakdown}
           incomeData={analytics.incomeCategoryBreakdown}
           totalExpense={analytics.totalExpense}
