@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://dompetkyu.vercel.app"><img src="https://img.shields.io/badge/Live-dompetkyu.vercel.app-00966b?style=flat-square&logo=vercel&logoColor=white" alt="Live App" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-00966b?style=flat-square" alt="MIT License" /></a>
   <a href="https://github.com/rafli4514/DompetKu/graphs/contributors"><img src="https://img.shields.io/github/contributors/rafli4514/DompetKu?style=flat-square" alt="Contributors" /></a>
   <img src="https://img.shields.io/badge/Next.js-16.4-0f1f1a?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
@@ -13,7 +14,7 @@
 
 # DompetKu
 
-[Dokumentasi](./docs/README.md) · [Deploy ke Vercel](./docs/DEPLOYMENT_VERCEL.md) · [Arsitektur](./ARCHITECTURE.md)
+[Live App](https://dompetkyu.vercel.app) · [Dokumentasi](./docs/README.md) · [Deploy ke Vercel](./docs/DEPLOYMENT_VERCEL.md) · [Arsitektur](./ARCHITECTURE.md)
 
 > Kelola uangmu lebih tenang.
 > DompetKu mencatat arus kasmu. Kamu tetap fokus pada tujuan hidupmu.
