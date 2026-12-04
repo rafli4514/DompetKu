@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { SignUp } from "@clerk/nextjs";
 import { AuthPageShell, AuthSkeleton } from "@/components/AuthPageShell";
-import { DOMPETKU_CLERK_APPEARANCE } from "@/lib/clerk-appearance";
+import { ClerkSignUpForm } from "@/components/ClerkAuthView";
 
 export const metadata: Metadata = {
   title: "Daftar — DompetKu",
@@ -13,13 +12,7 @@ export default function SignUpPage() {
   return (
     <AuthPageShell>
       <Suspense fallback={<AuthSkeleton />}>
-        <SignUp
-          path="/sign-up"
-          routing="path"
-          signInUrl="/sign-in"
-          fallbackRedirectUrl="/dashboard"
-          appearance={DOMPETKU_CLERK_APPEARANCE}
-        />
+        <ClerkSignUpForm />
       </Suspense>
     </AuthPageShell>
   );

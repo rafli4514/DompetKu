@@ -8,7 +8,11 @@
     "tunnel": "node scripts/tunnel.mjs",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "telegram:poll": "node scripts/telegram-poll.mjs",
+    "telegram:webhook": "node scripts/telegram-webhook.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.10.11",
@@ -33,6 +37,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }

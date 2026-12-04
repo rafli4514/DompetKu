@@ -101,6 +101,7 @@ export function EmeraldParallaxHero({
   ctaSlot: ReactNode;
 }) {
   const heroRef = useRef<HTMLElement>(null);
+  const copyRef = useRef<HTMLDivElement>(null);
   const layerRefs = useRef<Array<HTMLImageElement | null>>([]);
 
   useEffect(() => {
@@ -175,6 +176,15 @@ export function EmeraldParallaxHero({
         el.style.transform = `translate3d(${(mx + fx).toFixed(2)}px, ${(my + sy + fy).toFixed(2)}px, 0)`;
       }
 
+      const copyEl = copyRef.current;
+      if (copyEl) {
+        const progress = Math.min(1, Math.max(0, scrollY / (window.innerHeight * 0.72)));
+        const copyShift = progress * -56;
+        const copyOpacity = 1 - progress * 0.92;
+        copyEl.style.transform = `translate3d(0, ${copyShift.toFixed(1)}px, 0)`;
+        copyEl.style.opacity = copyOpacity.toFixed(3);
+      }
+
       rafId = requestAnimationFrame(tick);
     };
 
@@ -214,24 +224,31 @@ export function EmeraldParallaxHero({
             style={{ zIndex: layer.zIndex }}
             className={
               layer.fixedFrame
-                ? "pointer-events-none absolute inset-0 h-full w-full max-w-none select-none object-cover object-center"
+                ? "lp-hero-vignette pointer-events-none absolute inset-0 h-full w-full max-w-none select-none object-cover object-center"
                 : "pointer-events-none absolute -inset-[5%] h-[110%] w-[110%] max-w-none max-h-none select-none object-cover object-center will-change-transform"
             }
           />
         ))}
 
-        {/* Subtle bottom vignette to keep foreground framing crisp */}
+        {/* Dark gradient at the bottom of the illustration (all themes) */}
         <div
-          className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#061810]/55 via-[#061810]/15 to-transparent"
-          style={{ zIndex: 9 }}
+          className="pointer-events-none absolute -inset-x-1 -bottom-1 h-44 sm:h-60"
+          style={{
+            zIndex: 10,
+            background:
+              "linear-gradient(to top, rgba(4, 20, 13, 0.92) 0%, rgba(4, 20, 13, 0.6) 40%, rgba(4, 20, 13, 0.2) 75%, transparent 100%)",
+          }}
         />
       </div>
 
       {/* Top Navigation Overlay */}
       <div className="relative z-30 w-full">{topBar}</div>
 
-      {/* Centered Editorial Hero Copy & CTAs (framed cleanly above the bottom explorer) */}
-      <div className="relative z-20 mx-auto my-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 pt-4 text-center sm:px-6 sm:pb-24">
+      {/* Centered Editorial Hero Copy & CTAs */}
+      <div
+        ref={copyRef}
+        className="relative z-20 mx-auto my-auto flex w-full max-w-3xl flex-col items-center px-5 pb-16 pt-4 text-center sm:px-6 sm:pb-24 will-change-[transform,opacity]"
+      >
         <h1 className="font-display text-[clamp(2.3rem,5.8vw,4.5rem)] font-bold leading-[1.08] tracking-[-0.025em] text-white drop-shadow-[0_6px_28px_rgba(4,20,13,0.68)]">
           <span>Kelola </span>
           <em className="font-editorial font-normal italic tracking-normal text-[1.12em]">

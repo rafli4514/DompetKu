@@ -8,7 +8,13 @@ import {
   sanitizeN8nDraft,
   type AiTransactionDraft,
 } from "@/lib/ai-parser";
+import {
+  isDirectGeminiConfigured,
+  parseWithDirectGemini,
+} from "@/lib/gemini-direct";
 import type { Account, Category } from "@/types/finance";
+
+export const maxDuration = 30;
 
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -67,6 +73,7 @@ export async function POST(request: Request) {
   }
 
   const today = new Date().toISOString().slice(0, 10);
+  const fileArrayBuffer = await file.arrayBuffer();
   let receiptPath: string | null = null;
   let signedUrl: string | null = null;
   let accounts: Account[] = PREVIEW_WORKSPACE.accounts;
@@ -103,10 +110,9 @@ export async function POST(request: Request) {
     const ym = today.slice(0, 7);
     receiptPath = `${userId}/${ym}/${crypto.randomUUID()}.${ext}`;
 
-    const arrayBuffer = await file.arrayBuffer();
     const { error: uploadErr } = await supabase.storage
       .from("receipts")
-      .upload(receiptPath, arrayBuffer, {
+      .upload(receiptPath, fileArrayBuffer, {
         contentType: file.type,
         upsert: false,
       });
@@ -140,6 +146,31 @@ export async function POST(request: Request) {
     categories = (catRes.data ?? []) as Category[];
   }
 
+  // 1. Prioritas utama untuk Vercel: Gemini 2.5 Flash Vision OCR langsung tanpa server n8n
+  if (isDirectGeminiConfigured()) {
+    try {
+      const imageBase64 = Buffer.from(fileArrayBuffer).toString("base64");
+      const geminiDraft = await parseWithDirectGemini({
+        mode: "receipt",
+        imageBase64,
+        mimeType: file.type,
+        timezone,
+        today,
+        accounts,
+        categories,
+      });
+      if (geminiDraft) {
+        return NextResponse.json({
+          ok: true,
+          data: { receipt_path: receiptPath, draft: geminiDraft },
+        });
+      }
+    } catch {
+      // Lanjut ke n8n atau fallback editable draft di bawah
+    }
+  }
+
+  // 2. Opsional: Bridge via n8n WF-2 jika dikonfigurasi
   const n8nUrl = process.env.N8N_AI_WEBHOOK_URL;
   const n8nSecret = process.env.N8N_WEBHOOK_SECRET;
   const hasRealN8n =
@@ -153,8 +184,7 @@ export async function POST(request: Request) {
       // Send signed URL when on Supabase, or compact base64 when testing n8n without Supabase Storage
       let imageBase64: string | undefined;
       if (!signedUrl) {
-        const bytes = Buffer.from(await file.arrayBuffer());
-        imageBase64 = bytes.toString("base64");
+        imageBase64 = Buffer.from(fileArrayBuffer).toString("base64");
       }
 
       const n8nRes = await fetch(n8nUrl, {
@@ -216,7 +246,7 @@ export async function POST(request: Request) {
       null,
     to_account_id: null,
     occurred_at: today,
-    note: `Lampiran struk: ${file.name} (Isi N8N_AI_WEBHOOK_URL untuk OCR Gemini otomatis)`,
+    note: `Lampiran struk: ${file.name} (Isi GEMINI_API_KEY di env untuk OCR Gemini otomatis di Vercel)`,
     confidence: 0.5,
     items: [],
     provider: "local_smart_fallback",

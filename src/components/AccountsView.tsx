@@ -20,17 +20,16 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-  AlertTriangle,
   Archive,
   ArchiveRestore,
   ArrowRight,
   CreditCard,
   GripVertical,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
   Wallet,
-  X,
 } from "lucide-react";
 import { computeAccountTotals } from "@/lib/analytics";
 import {
@@ -38,17 +37,20 @@ import {
   type Account,
   type AccountType,
 } from "@/types/finance";
+import { FormModal } from "./FormModal";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
 function SortableAccountCard({
   account,
   formatMoney,
+  onEdit,
   onArchive,
   onRequestDelete,
 }: {
   account: Account;
   formatMoney: (n: number) => string;
+  onEdit: (account: Account) => void;
   onArchive: (id: string, archived: boolean) => void;
   onRequestDelete: (account: Account) => void;
 }) {
@@ -109,6 +111,19 @@ function SortableAccountCard({
                 <ShieldCheck size={11} strokeWidth={1.5} /> Darurat
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => onEdit(account)}
+              aria-label={`Edit akun ${account.name}`}
+              title={`Edit akun ${account.name}`}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-[25px] border cursor-pointer transition-colors ${
+                isCC
+                  ? "border-paper-white text-paper-white hover:bg-eclipse-green hover:text-ink-black hover:border-eclipse-green"
+                  : "border-ink-black text-ink-black hover:bg-ink-black hover:text-paper-white"
+              }`}
+            >
+              <Pencil size={14} strokeWidth={1.5} />
+            </button>
             <button
               type="button"
               onClick={() => onArchive(account.id, !account.is_archived)}
@@ -203,6 +218,7 @@ export function AccountsView() {
     recurringRules,
     formatMoney,
     addAccount,
+    editAccount,
     toggleArchiveAccount,
     removeAccount,
     reorderAccounts,
@@ -210,6 +226,14 @@ export function AccountsView() {
 
   const [showForm, setShowForm] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCreditLimit, setEditCreditLimit] = useState("");
+  const [editBillingDay, setEditBillingDay] = useState("10");
+  const [editDueDay, setEditDueDay] = useState("25");
+  const [editIsEmergencyFund, setEditIsEmergencyFund] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSubmitting, setEditSubmitting] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
   const [confirmForceDelete, setConfirmForceDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -248,6 +272,68 @@ export function AccountsView() {
       ).length,
     };
   }, [deletingAccount, transactions, recurringRules]);
+
+  const openEditModal = (account: Account) => {
+    setEditingAccount(account);
+    setEditName(account.name);
+    setEditCreditLimit(
+      account.credit_limit ? String(Math.round(account.credit_limit)) : ""
+    );
+    setEditBillingDay(String(account.billing_day ?? 10));
+    setEditDueDay(String(account.due_day ?? 25));
+    setEditIsEmergencyFund(account.is_emergency_fund);
+    setEditError(null);
+  };
+
+  const closeEditModal = () => {
+    if (editSubmitting) return;
+    setEditingAccount(null);
+    setEditError(null);
+  };
+
+  const handleSaveEditAccount = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!editingAccount || editSubmitting) return;
+    setEditError(null);
+    const cleanName = editName.trim();
+    if (!cleanName) {
+      setEditError("Nama akun wajib diisi.");
+      return;
+    }
+
+    const isCC = editingAccount.type === "credit_card";
+    const limitNum = Number(editCreditLimit.replace(/[^\d]/g, "") || "0");
+    if (isCC && limitNum <= 0) {
+      setEditError("Limit kartu kredit harus lebih dari Rp 0.");
+      return;
+    }
+
+    const parsedBilling = Math.min(31, Math.max(1, Number(editBillingDay) || 10));
+    const parsedDue = Math.min(31, Math.max(1, Number(editDueDay) || 25));
+
+    setEditSubmitting(true);
+    try {
+      const res = await editAccount({
+        id: editingAccount.id,
+        name: cleanName,
+        credit_limit: isCC ? limitNum : null,
+        billing_day: isCC ? parsedBilling : null,
+        due_day: isCC ? parsedDue : null,
+        is_emergency_fund: isCC ? false : editIsEmergencyFund,
+      });
+
+      if (!res.ok) {
+        setEditError(res.error ?? "Gagal memperbarui akun.");
+        return;
+      }
+
+      setEditingAccount(null);
+    } catch {
+      setEditError("Terjadi gangguan jaringan. Coba lagi.");
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
 
   const openDeleteModal = (account: Account) => {
     setDeletingAccount(account);
@@ -295,8 +381,15 @@ export function AccountsView() {
     void reorderAccounts(nextIds);
   };
 
+  const closeCreateModal = () => {
+    if (submitting) return;
+    setShowForm(false);
+    setFormError(null);
+  };
+
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setFormError(null);
     const cleanName = name.trim();
     if (!cleanName) return;
@@ -309,27 +402,32 @@ export function AccountsView() {
     }
 
     setSubmitting(true);
-    const res = await addAccount({
-      name: cleanName,
-      type,
-      initial_balance: balNum,
-      credit_limit: type === "credit_card" ? limitNum : null,
-      billing_day: type === "credit_card" ? Number(billingDay) || 10 : null,
-      due_day: type === "credit_card" ? Number(dueDay) || 25 : null,
-      is_emergency_fund: type === "credit_card" ? false : isEmergencyFund,
-    });
-    setSubmitting(false);
+    try {
+      const res = await addAccount({
+        name: cleanName,
+        type,
+        initial_balance: balNum,
+        credit_limit: type === "credit_card" ? limitNum : null,
+        billing_day: type === "credit_card" ? Number(billingDay) || 10 : null,
+        due_day: type === "credit_card" ? Number(dueDay) || 25 : null,
+        is_emergency_fund: type === "credit_card" ? false : isEmergencyFund,
+      });
 
-    if (!res.ok) {
-      setFormError(res.error ?? "Gagal menambah akun.");
-      return;
+      if (!res.ok) {
+        setFormError(res.error ?? "Gagal menambah akun.");
+        return;
+      }
+
+      setName("");
+      setInitialBalance("");
+      setCreditLimit("");
+      setIsEmergencyFund(false);
+      setShowForm(false);
+    } catch {
+      setFormError("Terjadi gangguan jaringan. Coba lagi.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setName("");
-    setInitialBalance("");
-    setCreditLimit("");
-    setIsEmergencyFund(false);
-    setShowForm(false);
   };
 
   return (
@@ -346,11 +444,14 @@ export function AccountsView() {
 
         <button
           type="button"
-          onClick={() => setShowForm((prev) => !prev)}
+          onClick={() => {
+            setFormError(null);
+            setShowForm(true);
+          }}
           className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
         >
           <Plus size={15} strokeWidth={1.75} />
-          {showForm ? "Tutup Form" : "Tambah Akun"}
+          Tambah Akun
         </button>
       </div>
 
@@ -385,24 +486,24 @@ export function AccountsView() {
         </div>
       </section>
 
-      {/* Add Account Form */}
-      {showForm && (
-        <form
-          onSubmit={handleCreate}
-          className="rounded-[25px] border-2 border-ink-black bg-paper-white p-6 sm:p-8 space-y-5"
-        >
-          <p className="font-ui text-sm font-semibold">
-            Akun baru (Bank / E-Wallet / Kartu Kredit / Tabungan)
-          </p>
-
+      {/* Add Account Modal */}
+      <FormModal
+        open={showForm}
+        onClose={closeCreateModal}
+        title="Tambah Akun Baru"
+        subtitle="Bank, e-wallet, tunai, tabungan, atau kartu kredit."
+        size="lg"
+        busy={submitting}
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
           {formError && (
-            <div className="rounded-[25px] border-2 border-dashed border-ink-black p-4 font-ui text-base font-bold">
+            <div className="rounded-[20px] border-2 border-dashed border-ink-black p-3.5 font-ui text-sm font-bold">
               {formError}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
               <label
                 htmlFor="acc-name"
                 className="block font-ui text-xs font-medium opacity-75"
@@ -413,10 +514,11 @@ export function AccountsView() {
                 id="acc-name"
                 type="text"
                 required
+                autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Contoh: ShopeePay / CC BRI"
-                className="mt-2 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-lg focus:outline-none focus:ring-2 focus:ring-ink-black"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
               />
             </div>
 
@@ -431,7 +533,7 @@ export function AccountsView() {
                 id="acc-type"
                 value={type}
                 onChange={(e) => setType(e.target.value as AccountType)}
-                className="mt-2 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-lg focus:outline-none focus:ring-2 focus:ring-ink-black"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
               >
                 <option value="ewallet">E-Wallet (GoPay, OVO, Dana, dll.)</option>
                 <option value="bank">Rekening Bank</option>
@@ -454,13 +556,13 @@ export function AccountsView() {
                 value={initialBalance}
                 onValueChange={setInitialBalance}
                 placeholder="0"
-                className="mt-2 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-lg focus:outline-none focus:ring-2 focus:ring-ink-black"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold focus:outline-none focus:ring-2 focus:ring-ink-black"
               />
             </div>
           </div>
 
           {type === "credit_card" ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="space-y-4">
               <div>
                 <label
                   htmlFor="cc-limit"
@@ -474,74 +576,79 @@ export function AccountsView() {
                   value={creditLimit}
                   onValueChange={setCreditLimit}
                   placeholder="Contoh: 10.000.000"
-                  className="mt-2 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-lg focus:outline-none focus:ring-2 focus:ring-ink-black"
+                  className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold focus:outline-none focus:ring-2 focus:ring-ink-black"
                 />
               </div>
-              <div>
-                <label
-                  htmlFor="cc-billing"
-                  className="block font-ui text-xs font-medium opacity-75"
-                >
-                  Tanggal Cetak Tagihan (1–31)
-                </label>
-                <input
-                  id="cc-billing"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={billingDay}
-                  onChange={(e) => setBillingDay(e.target.value)}
-                  className="mt-2 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-lg focus:outline-none focus:ring-2 focus:ring-ink-black"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="cc-due"
-                  className="block font-ui text-xs font-medium opacity-75"
-                >
-                  Tanggal Jatuh Tempo (1–31)
-                </label>
-                <input
-                  id="cc-due"
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={dueDay}
-                  onChange={(e) => setDueDay(e.target.value)}
-                  className="mt-2 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-lg focus:outline-none focus:ring-2 focus:ring-ink-black"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="cc-billing"
+                    className="block font-ui text-xs font-medium opacity-75"
+                  >
+                    Tanggal Cetak (1–31)
+                  </label>
+                  <input
+                    id="cc-billing"
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={billingDay}
+                    onChange={(e) => setBillingDay(e.target.value)}
+                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="cc-due"
+                    className="block font-ui text-xs font-medium opacity-75"
+                  >
+                    Jatuh Tempo (1–31)
+                  </label>
+                  <input
+                    id="cc-due"
+                    type="number"
+                    min={1}
+                    max={31}
+                    value={dueDay}
+                    onChange={(e) => setDueDay(e.target.value)}
+                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
+                  />
+                </div>
               </div>
             </div>
           ) : (
-            <label className="inline-flex items-center gap-3 font-ui text-lg cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-[20px] border border-ink-black p-3.5 font-ui text-sm cursor-pointer">
               <input
                 type="checkbox"
                 checked={isEmergencyFund}
                 onChange={(e) => setIsEmergencyFund(e.target.checked)}
-                className="h-5 w-5 accent-ink-black"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-ink-black"
               />
-              Tandai akun ini sebagai bagian dari <strong>Dana Darurat</strong>
+              <span>
+                Tandai akun ini sebagai bagian dari <strong>Dana Darurat</strong>
+              </span>
             </label>
           )}
 
-          <div className="flex justify-end gap-3">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
-              className="rounded-[25px] border border-ink-black bg-paper-white px-6 py-2.5 font-ui text-sm font-medium cursor-pointer"
+              onClick={closeCreateModal}
+              disabled={submitting}
+              className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-[25px] border border-ink-black bg-eclipse-green px-7 py-2.5 font-ui text-sm font-semibold cursor-pointer"
+              className="rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer disabled:opacity-50"
             >
               {submitting ? "Menyimpan..." : "Simpan Akun"}
             </button>
           </div>
         </form>
-      )}
+      </FormModal>
 
       {/* Draggable Active Accounts Grid */}
       {activeAccounts.length === 0 ? (
@@ -567,6 +674,7 @@ export function AccountsView() {
                   key={acc.id}
                   account={acc}
                   formatMoney={formatMoney}
+                  onEdit={openEditModal}
                   onArchive={(id, arch) => void toggleArchiveAccount(id, arch)}
                   onRequestDelete={openDeleteModal}
                 />
@@ -626,47 +734,156 @@ export function AccountsView() {
         </section>
       )}
 
-      {/* Delete Account Confirmation Modal */}
-      {deletingAccount && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-account-title"
-          onClick={closeDeleteModal}
-        >
-          <div
-            className="w-full sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border border-ink-black bg-paper-white p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 text-ink-black space-y-4 sm:space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-black bg-ink-black text-paper-white">
-                  <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="font-ui text-xs font-medium opacity-65">
-                    Hapus akun keuangan
-                  </p>
-                  <h2
-                    id="delete-account-title"
-                    className="font-display text-2xl font-light leading-tight"
-                  >
-                    {deletingAccount.name}
-                  </h2>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={closeDeleteModal}
-                disabled={deleting}
-                aria-label="Tutup dialog hapus akun"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
-              >
-                <X size={15} strokeWidth={1.5} />
-              </button>
+      {/* Edit Account Modal */}
+      <FormModal
+        open={Boolean(editingAccount)}
+        onClose={closeEditModal}
+        title="Edit Akun"
+        subtitle={editingAccount ? ACCOUNT_TYPE_LABELS[editingAccount.type] : undefined}
+        size="md"
+        busy={editSubmitting}
+      >
+        {editingAccount && (
+          <form onSubmit={handleSaveEditAccount} className="space-y-4">
+            <div className="rounded-[20px] border border-ink-black/30 bg-paper-white px-4 py-3">
+              <p className="font-ui text-xs opacity-65">
+                {editingAccount.type === "credit_card"
+                  ? "Tagihan saat ini (hanya berubah lewat transaksi)"
+                  : "Saldo saat ini (hanya berubah lewat transaksi)"}
+              </p>
+              <p className="mt-0.5 font-ui text-lg font-bold">
+                {formatMoney(editingAccount.balance)}
+              </p>
             </div>
 
+            {editError && (
+              <div className="rounded-[20px] border-2 border-dashed border-ink-black p-3 font-ui text-sm font-bold">
+                {editError}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="edit-acc-name"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Nama Akun
+              </label>
+              <input
+                id="edit-acc-name"
+                type="text"
+                required
+                autoFocus
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Contoh: BCA Utama"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
+              />
+            </div>
+
+            {editingAccount.type === "credit_card" ? (
+              <div className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="edit-cc-limit"
+                    className="block font-ui text-xs font-medium opacity-75"
+                  >
+                    Limit Kartu Kredit (IDR)
+                  </label>
+                  <RupiahInput
+                    id="edit-cc-limit"
+                    required
+                    value={editCreditLimit}
+                    onValueChange={setEditCreditLimit}
+                    placeholder="Contoh: 10.000.000"
+                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold focus:outline-none focus:ring-2 focus:ring-ink-black"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="edit-cc-billing"
+                      className="block font-ui text-xs font-medium opacity-75"
+                    >
+                      Tanggal Cetak (1–31)
+                    </label>
+                    <input
+                      id="edit-cc-billing"
+                      type="number"
+                      min={1}
+                      max={31}
+                      required
+                      value={editBillingDay}
+                      onChange={(e) => setEditBillingDay(e.target.value)}
+                      className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="edit-cc-due"
+                      className="block font-ui text-xs font-medium opacity-75"
+                    >
+                      Jatuh Tempo (1–31)
+                    </label>
+                    <input
+                      id="edit-cc-due"
+                      type="number"
+                      min={1}
+                      max={31}
+                      required
+                      value={editDueDay}
+                      onChange={(e) => setEditDueDay(e.target.value)}
+                      className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base focus:outline-none focus:ring-2 focus:ring-ink-black"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <label className="flex items-start gap-2.5 rounded-[20px] border border-ink-black p-3.5 font-ui text-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editIsEmergencyFund}
+                  onChange={(e) => setEditIsEmergencyFund(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-ink-black"
+                />
+                <span>
+                  Tandai akun ini sebagai bagian dari <strong>Dana Darurat</strong>
+                </span>
+              </label>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={closeEditModal}
+                disabled={editSubmitting}
+                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={editSubmitting}
+                className="rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer disabled:opacity-50"
+              >
+                {editSubmitting ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </form>
+        )}
+      </FormModal>
+
+      {/* Delete Account Confirmation Modal */}
+      <FormModal
+        open={Boolean(deletingAccount)}
+        onClose={closeDeleteModal}
+        title={deletingAccount?.name ?? "Hapus Akun"}
+        subtitle="Hapus akun keuangan"
+        size="md"
+        busy={deleting}
+      >
+        {deletingAccount && (
+          <div className="space-y-4">
             <div className="rounded-[20px] border border-ink-black p-4 space-y-1">
               <p className="font-ui text-xs font-medium opacity-70">
                 {ACCOUNT_TYPE_LABELS[deletingAccount.type]}
@@ -698,7 +915,7 @@ export function AccountsView() {
                     type="checkbox"
                     checked={confirmForceDelete}
                     onChange={(e) => setConfirmForceDelete(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-ink-black shrink-0"
+                    className="mt-0.5 h-4 w-4 shrink-0"
                   />
                   <span className="font-ui text-xs leading-relaxed">
                     Saya paham dan ingin menghapus permanen akun{" "}
@@ -722,6 +939,7 @@ export function AccountsView() {
             <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 pt-1">
               <button
                 type="button"
+                autoFocus
                 onClick={closeDeleteModal}
                 disabled={deleting}
                 className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 sm:py-2 font-ui text-xs font-medium cursor-pointer"
@@ -758,8 +976,8 @@ export function AccountsView() {
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </FormModal>
     </div>
   );
 }

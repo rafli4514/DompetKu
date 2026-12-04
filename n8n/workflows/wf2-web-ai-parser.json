@@ -59,7 +59,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={{ $env.GEMINI_API_KEY }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ {\n  systemInstruction: { parts: [{ text: $json.systemPrompt }] },\n  contents: [{\n    parts: $json.body.mode === 'receipt' && $json.body.imageBase64\n      ? [\n          { text: 'Ekstrak foto struk/QRIS ini menjadi JSON transaksi.' },\n          { inlineData: { mimeType: $json.body.mimeType || 'image/jpeg', data: $json.body.imageBase64 } }\n        ]\n      : [{ text: $json.body.text || 'Ekstrak transaksi' }]\n  }],\n  generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }\n} }}",

@@ -6,6 +6,10 @@ import {
   Outfit,
   Plus_Jakarta_Sans,
 } from "next/font/google";
+import {
+  DOMPETKU_CLERK_BASE_APPEARANCE,
+  DOMPETKU_CLERK_LOCALIZATION,
+} from "@/lib/clerk-appearance";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -41,15 +45,26 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f7f6" },
+    { media: "(prefers-color-scheme: dark)", color: "#09110e" },
+  ],
 };
 
 export const metadata: Metadata = {
   title: "DompetKu — Terminal Keuangan Pribadi",
   description:
     "Kelola pendapatan, pengeluaran, multi-dompet, dan arus kas pribadi secara realtime dengan DompetKu.",
+  applicationName: "DompetKu",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "DompetKu",
+  },
   icons: {
     icon: "/logo/wallet-coin-logo.svg",
     shortcut: "/logo/wallet-coin-logo.svg",
+    apple: "/logo/wallet-coin-logo.svg",
   },
 };
 
@@ -81,6 +96,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full bg-paper-white text-ink-black font-ui flex flex-col selection:bg-eclipse-green selection:text-ink-black">
         <ClerkProvider
+          appearance={DOMPETKU_CLERK_BASE_APPEARANCE}
+          localization={DOMPETKU_CLERK_LOCALIZATION}
           signInUrl="/sign-in"
           signUpUrl="/sign-up"
           signInFallbackRedirectUrl="/dashboard"

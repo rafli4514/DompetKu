@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
@@ -21,6 +21,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { useNativeModalDialog } from "./FormModal";
 import { toggleOppositeTheme } from "./ThemeToggle";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -42,26 +43,28 @@ export function CommandPalette({
   onClose: () => void;
   onOpenQuickRecord?: () => void;
 }) {
+  if (!open) return null;
+  return (
+    <CommandPaletteDialog
+      onClose={onClose}
+      onOpenQuickRecord={onOpenQuickRecord}
+    />
+  );
+}
+
+function CommandPaletteDialog({
+  onClose,
+  onOpenQuickRecord,
+}: {
+  onClose: () => void;
+  onOpenQuickRecord?: () => void;
+}) {
   const router = useRouter();
   const { privacyMode, togglePrivacyMode, accounts, formatMoney } = useWorkspace();
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
-  useEffect(() => {
-    if (open) {
-      const id = setTimeout(() => inputRef.current?.focus(), 20);
-      return () => clearTimeout(id);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useNativeModalDialog(dialogRef);
 
   const items = useMemo<CommandItem[]>(() => {
     const nav = (path: string) => () => {
@@ -234,78 +237,80 @@ export function CommandPalette({
     );
   }, [items, query]);
 
-  if (!open) return null;
+  const closedByAttr = { closedby: "any" } as Record<string, string>;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-label="Command Palette DompetKu"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-ink-black/60 px-3 sm:px-4 pt-4 sm:pt-20 pb-4"
-      onClick={onClose}
+      {...closedByAttr}
+      onClose={onClose}
+      className="dk-modal-dialog mx-auto mt-4 sm:mt-20 mb-auto w-[calc(100%-1.5rem)] max-w-xl max-h-[82dvh] rounded-[25px] border-2 border-ink-black bg-paper-white p-0 text-ink-black overflow-hidden shadow-2xl backdrop:bg-ink-black/60 backdrop:backdrop-blur-[1px]"
     >
-      <div
-        className="w-full max-w-xl max-h-[82dvh] flex flex-col rounded-[25px] border-2 border-ink-black bg-paper-white overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-2.5 sm:gap-3 border-b border-ink-black px-4 sm:px-5 py-3.5 sm:py-4 shrink-0">
-          <Search size={18} strokeWidth={1.5} className="shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari halaman, akun, atau aksi cepat..."
-            className="w-full min-w-0 bg-paper-white font-ui text-base sm:text-lg text-ink-black placeholder:text-ink-black/50 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup Command Palette"
-            className="compact-chip-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
-          >
-            <X size={16} strokeWidth={1.5} />
-          </button>
-        </div>
+      <search className="flex items-center gap-2.5 sm:gap-3 border-b border-ink-black px-4 sm:px-5 py-3.5 sm:py-4 shrink-0">
+        <Search size={18} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+        <input
+          type="search"
+          autoFocus
+          aria-label="Cari halaman, akun, atau aksi cepat"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && filtered[0]) {
+              e.preventDefault();
+              filtered[0].run();
+            }
+          }}
+          placeholder="Cari halaman, akun, atau aksi cepat..."
+          className="w-full min-w-0 rounded-lg bg-paper-white px-1 font-ui text-base sm:text-lg text-ink-black placeholder:text-ink-black/50 focus-visible:outline-2 focus-visible:outline-ink-black"
+        />
+        <button
+          type="button"
+          onClick={() => dialogRef.current?.close()}
+          aria-label="Tutup Command Palette"
+          className="compact-chip-btn inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
+        >
+          <X size={16} strokeWidth={1.5} aria-hidden="true" />
+        </button>
+      </search>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3">
-          {filtered.length === 0 ? (
-            <p className="py-10 text-center font-ui text-base text-ink-black">
-              Tidak ditemukan perintah untuk &ldquo;{query}&rdquo;.
-            </p>
-          ) : (
-            <ul className="space-y-1.5">
-              {filtered.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={item.run}
-                      className="flex w-full items-center justify-between gap-3 rounded-[25px] border border-transparent px-4 py-3 text-left transition-colors hover:border-ink-black hover:bg-eclipse-green cursor-pointer"
-                    >
-                      <span className="flex items-center gap-3">
-                        <Icon size={18} strokeWidth={1.25} />
-                        <span className="font-ui text-lg font-medium text-ink-black">
-                          {item.label}
-                        </span>
+      <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3">
+        {filtered.length === 0 ? (
+          <p className="py-10 text-center font-ui text-base text-ink-black">
+            Tidak ditemukan perintah untuk &ldquo;{query}&rdquo;.
+          </p>
+        ) : (
+          <ul className="space-y-1.5">
+            {filtered.map((item) => {
+              const Icon = item.icon;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={item.run}
+                    className="flex w-full items-center justify-between gap-3 rounded-[25px] border border-transparent px-4 py-3 text-left transition-colors hover:border-ink-black hover:bg-eclipse-green cursor-pointer"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Icon size={18} strokeWidth={1.25} aria-hidden="true" />
+                      <span className="font-ui text-lg font-medium text-ink-black">
+                        {item.label}
                       </span>
-                      <span className="font-ui text-xs font-medium opacity-65 text-ink-black">
-                        {item.group}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between border-t border-ink-black px-5 py-2.5 font-ui text-xs text-ink-black/70">
-          <span>Perintah DompetKu</span>
-          <span>Tekan Esc untuk tutup</span>
-        </div>
+                    </span>
+                    <span className="font-ui text-xs font-medium opacity-65 text-ink-black">
+                      {item.group}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
-    </div>
+
+      <div className="flex items-center justify-between border-t border-ink-black px-5 py-2.5 font-ui text-xs text-ink-black/70">
+        <span>Perintah DompetKu</span>
+        <span>Tekan Esc untuk tutup</span>
+      </div>
+    </dialog>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   PenLine,
@@ -12,6 +12,7 @@ import {
 import { toLocalDateKey } from "@/lib/analytics";
 import { parseRupiahDigits } from "@/lib/format";
 import type { TransactionType } from "@/types/finance";
+import { useNativeModalDialog } from "./FormModal";
 import { RupiahInput } from "./RupiahInput";
 import { SmartAiInput } from "./SmartAiInput";
 import { useWorkspace } from "./WorkspaceProvider";
@@ -81,13 +82,8 @@ export function QuickRecordSheet({
     return matchingCategories[0]?.id ?? "";
   }, [txType, matchingCategories, categoryId]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useNativeModalDialog(dialogRef);
 
   const handleTypeSwitch = (next: TransactionType) => {
     setTxType(next);
@@ -165,22 +161,20 @@ export function QuickRecordSheet({
     onClose();
   };
 
+  const closedByAttr = { closedby: "any" } as Record<string, string>;
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-label="Catat transaksi cepat"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
-      onClick={onClose}
+      {...closedByAttr}
+      onClose={onClose}
+      className="dk-modal-dialog m-0 mt-auto sm:m-auto w-full sm:w-[calc(100%-2rem)] max-w-none sm:max-w-lg max-h-[92dvh] rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white p-0 text-ink-black overflow-hidden shadow-2xl backdrop:bg-ink-black/60 backdrop:backdrop-blur-[1px]"
     >
-      <div
-        className="w-full sm:max-w-lg rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white text-ink-black max-h-[92dvh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Drag Handle (mobile visual affordance) */}
-        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-          <span className="h-1 w-10 rounded-full bg-ink-black/25" />
-        </div>
+      {/* Drag Handle (mobile visual affordance) */}
+      <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+        <span className="h-1 w-10 rounded-full bg-ink-black/25" />
+      </div>
 
         {/* Sticky Sheet Header */}
         <div className="flex items-center justify-between gap-2 px-4 sm:px-5 pt-3 pb-3 border-b border-ink-black/20">
@@ -473,7 +467,6 @@ export function QuickRecordSheet({
             </div>
           </form>
         )}
-      </div>
-    </div>
+    </dialog>
   );
 }

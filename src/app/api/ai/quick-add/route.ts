@@ -7,7 +7,13 @@ import {
   parseIndonesianQuickAddFallback,
   sanitizeN8nDraft,
 } from "@/lib/ai-parser";
+import {
+  isDirectGeminiConfigured,
+  parseWithDirectGemini,
+} from "@/lib/gemini-direct";
 import type { Account, Category } from "@/types/finance";
+
+export const maxDuration = 30;
 
 export async function POST(request: Request) {
   let body: { text?: string; accounts?: Account[]; categories?: Category[] };
@@ -100,6 +106,26 @@ export async function POST(request: Request) {
     categories = (catRes.data ?? []) as Category[];
   }
 
+  // 1. Prioritas utama untuk Vercel: Gemini 2.5 Flash langsung tanpa server n8n
+  if (isDirectGeminiConfigured()) {
+    try {
+      const geminiDraft = await parseWithDirectGemini({
+        mode: "text",
+        text,
+        timezone,
+        today,
+        accounts,
+        categories,
+      });
+      if (geminiDraft) {
+        return NextResponse.json({ ok: true, data: { draft: geminiDraft } });
+      }
+    } catch {
+      // Lanjut ke n8n atau fallback parser lokal di bawah
+    }
+  }
+
+  // 2. Opsional: Bridge via n8n WF-2 jika dikonfigurasi
   const n8nUrl = process.env.N8N_AI_WEBHOOK_URL;
   const n8nSecret = process.env.N8N_WEBHOOK_SECRET;
   const hasRealN8n =

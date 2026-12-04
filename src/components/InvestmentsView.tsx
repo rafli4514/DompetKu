@@ -10,7 +10,6 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
-  X,
 } from "lucide-react";
 import {
   Area,
@@ -31,6 +30,8 @@ import {
   type MarketProvider,
 } from "@/types/finance";
 import { InvestmentPortfolioCharts } from "./EclipseCharts";
+import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
+import { FormModal } from "./FormModal";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -97,18 +98,22 @@ export function InvestmentsView() {
   const [invTicker, setInvTicker] = useState("");
   const [invUnits, setInvUnits] = useState("");
   const [invNotes, setInvNotes] = useState("");
+  const [createSaving, setCreateSaving] = useState(false);
 
   // Transaction (Buy / Sell / Valuation Update) form
   const [txInvId, setTxInvId] = useState<string | null>(null);
   const [txInvAction, setTxInvAction] = useState<InvestmentActionType>("buy");
   const [txInvAmt, setTxInvAmt] = useState("");
   const [txInvAcc, setTxInvAcc] = useState(activeAccounts[0]?.id ?? "");
+  const [txSaving, setTxSaving] = useState(false);
 
   // Edit market API / ticker config
   const [apiEditId, setApiEditId] = useState<string | null>(null);
   const [editProvider, setEditProvider] = useState<MarketProvider>("manual");
   const [editTicker, setEditTicker] = useState("");
   const [editUnits, setEditUnits] = useState("");
+  const [apiSaving, setApiSaving] = useState(false);
+  const [deletingInv, setDeletingInv] = useState<Investment | null>(null);
 
   // External Market Live State
   const [range, setRange] = useState<MarketRange>("1mo");
@@ -217,52 +222,63 @@ export function InvestmentsView() {
 
   const handleCreateInvestment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createSaving) return;
     const num = Number(invAmount.replace(/[^\d]/g, "") || "0");
     const parsedUnits = invUnits.trim()
       ? Number(invUnits.replace(",", "."))
       : null;
     if (!invName.trim()) return;
 
-    const res = await addInvestment({
-      name: invName,
-      asset_type: invType,
-      initial_amount: num,
-      account_id: invAcc || null,
-      notes: invNotes,
-      market_provider: invProvider,
-      ticker:
-        invProvider === "manual"
-          ? null
-          : invTicker.trim() || (invProvider === "gold_idr" ? "XAU" : null),
-      units: parsedUnits && Number.isFinite(parsedUnits) && parsedUnits > 0 ? parsedUnits : null,
-    });
+    setCreateSaving(true);
+    try {
+      const res = await addInvestment({
+        name: invName,
+        asset_type: invType,
+        initial_amount: num,
+        account_id: invAcc || null,
+        notes: invNotes,
+        market_provider: invProvider,
+        ticker:
+          invProvider === "manual"
+            ? null
+            : invTicker.trim() || (invProvider === "gold_idr" ? "XAU" : null),
+        units: parsedUnits && Number.isFinite(parsedUnits) && parsedUnits > 0 ? parsedUnits : null,
+      });
 
-    if (res.ok) {
-      setInvName("");
-      setInvAmount("");
-      setInvTicker("");
-      setInvUnits("");
-      setInvNotes("");
-      setShowCreateForm(false);
+      if (res.ok) {
+        setInvName("");
+        setInvAmount("");
+        setInvTicker("");
+        setInvUnits("");
+        setInvNotes("");
+        setShowCreateForm(false);
+      }
+    } finally {
+      setCreateSaving(false);
     }
   };
 
   const handleRecordInvTx = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!txInvId) return;
+    if (!txInvId || txSaving) return;
     const num = Number(txInvAmt.replace(/[^\d]/g, ""));
     if (num <= 0) return;
 
-    const res = await recordInvestmentTx({
-      investment_id: txInvId,
-      action: txInvAction,
-      amount: num,
-      account_id: txInvAction === "valuation_update" ? null : txInvAcc || null,
-      note: "",
-    });
-    if (res.ok) {
-      setTxInvId(null);
-      setTxInvAmt("");
+    setTxSaving(true);
+    try {
+      const res = await recordInvestmentTx({
+        investment_id: txInvId,
+        action: txInvAction,
+        amount: num,
+        account_id: txInvAction === "valuation_update" ? null : txInvAcc || null,
+        note: "",
+      });
+      if (res.ok) {
+        setTxInvId(null);
+        setTxInvAmt("");
+      }
+    } finally {
+      setTxSaving(false);
     }
   };
 
@@ -275,25 +291,30 @@ export function InvestmentsView() {
 
   const handleSaveApiConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apiEditId) return;
+    if (!apiEditId || apiSaving) return;
     const parsedUnits = editUnits.trim()
       ? Number(editUnits.replace(",", "."))
       : null;
 
-    const res = await updateInvestmentMarket({
-      id: apiEditId,
-      market_provider: editProvider,
-      ticker:
-        editProvider === "manual"
-          ? null
-          : editTicker.trim() || (editProvider === "gold_idr" ? "XAU" : null),
-      units:
-        parsedUnits && Number.isFinite(parsedUnits) && parsedUnits > 0
-          ? parsedUnits
-          : null,
-    });
-    if (res.ok) {
-      setApiEditId(null);
+    setApiSaving(true);
+    try {
+      const res = await updateInvestmentMarket({
+        id: apiEditId,
+        market_provider: editProvider,
+        ticker:
+          editProvider === "manual"
+            ? null
+            : editTicker.trim() || (editProvider === "gold_idr" ? "XAU" : null),
+        units:
+          parsedUnits && Number.isFinite(parsedUnits) && parsedUnits > 0
+            ? parsedUnits
+            : null,
+      });
+      if (res.ok) {
+        setApiEditId(null);
+      }
+    } finally {
+      setApiSaving(false);
     }
   };
 
@@ -373,15 +394,11 @@ export function InvestmentsView() {
 
           <button
             type="button"
-            onClick={() => setShowCreateForm((prev) => !prev)}
+            onClick={() => setShowCreateForm(true)}
             className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-4 sm:px-5 py-2 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
           >
-            {showCreateForm ? (
-              <X size={15} strokeWidth={1.75} aria-hidden="true" />
-            ) : (
-              <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
-            )}
-            {showCreateForm ? "Tutup Form" : "Tambah Aset"}
+            <Plus size={15} strokeWidth={1.75} aria-hidden="true" />
+            Tambah Aset
           </button>
         </div>
       </div>
@@ -427,27 +444,19 @@ export function InvestmentsView() {
         </div>
       </section>
 
-      {/* On-Demand Add Asset Form */}
-      {showCreateForm && (
-        <form
-          onSubmit={handleCreateInvestment}
-          className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 sm:p-6 space-y-4"
-        >
-          <div className="flex items-center justify-between">
-            <p className="font-ui text-sm font-semibold">
-              Tambah instrumen investasi baru
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowCreateForm(false)}
-              aria-label="Tutup form tambah aset"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
-            >
-              <X size={14} strokeWidth={1.5} />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Add Asset Modal */}
+      <FormModal
+        open={showCreateForm}
+        onClose={() => {
+          if (!createSaving) setShowCreateForm(false);
+        }}
+        title="Tambah Aset Investasi"
+        subtitle="Catat saham, reksa dana, emas, kripto, atau instrumen lainnya."
+        size="lg"
+        busy={createSaving}
+      >
+        <form onSubmit={handleCreateInvestment} className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="inv-name" className="block font-ui text-xs font-medium opacity-75">
                 Nama Aset
@@ -456,10 +465,11 @@ export function InvestmentsView() {
                 id="inv-name"
                 type="text"
                 required
+                autoFocus
                 value={invName}
                 onChange={(e) => setInvName(e.target.value)}
                 placeholder="Contoh: Saham BBCA / Bitcoin"
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
               />
             </div>
 
@@ -476,7 +486,7 @@ export function InvestmentsView() {
                   setInvProvider(defaultProviderForAsset(next));
                   if (next === "emas") setInvTicker("XAU");
                 }}
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
               >
                 {Object.entries(ASSET_TYPE_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -496,7 +506,7 @@ export function InvestmentsView() {
                 value={invAmount}
                 onValueChange={setInvAmount}
                 placeholder="5.000.000"
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base font-bold"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold"
               />
             </div>
 
@@ -508,7 +518,7 @@ export function InvestmentsView() {
                 id="inv-acc"
                 value={invAcc}
                 onChange={(e) => setInvAcc(e.target.value)}
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
               >
                 <option value="">Tanpa Potong Akun (Aset Lama)</option>
                 {activeAccounts.map((a) => (
@@ -520,7 +530,7 @@ export function InvestmentsView() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-2 border-t border-ink-black/20">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 pt-3 border-t border-ink-black/15">
             <div>
               <label htmlFor="inv-provider" className="block font-ui text-xs font-medium opacity-75">
                 API Pantau Harga Live
@@ -529,7 +539,7 @@ export function InvestmentsView() {
                 id="inv-provider"
                 value={invProvider}
                 onChange={(e) => setInvProvider(e.target.value as MarketProvider)}
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
               >
                 {Object.entries(MARKET_PROVIDER_LABELS).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -550,7 +560,7 @@ export function InvestmentsView() {
                 value={invTicker}
                 onChange={(e) => setInvTicker(e.target.value)}
                 placeholder={tickerPlaceholder(invProvider)}
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base disabled:opacity-45"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base disabled:opacity-45"
               />
             </div>
 
@@ -565,28 +575,45 @@ export function InvestmentsView() {
                 value={invUnits}
                 onChange={(e) => setInvUnits(e.target.value)}
                 placeholder="Contoh: 1000 atau 5.5"
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
               />
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <label htmlFor="inv-notes" className="block font-ui text-xs font-medium opacity-75">
+              Catatan (Opsional)
+            </label>
             <input
+              id="inv-notes"
               type="text"
               value={invNotes}
               onChange={(e) => setInvNotes(e.target.value)}
-              placeholder="Catatan opsional (strategi DCA, broker, dll.)"
-              className="w-full sm:flex-1 rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base"
+              placeholder="Strategi DCA, broker, dll."
+              className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
             />
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+            <button
+              type="button"
+              disabled={createSaving}
+              onClick={() => setShowCreateForm(false)}
+              className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
             <button
               type="submit"
-              className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer"
+              disabled={createSaving}
+              className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer disabled:opacity-50"
             >
-              <Plus size={15} strokeWidth={1.75} /> Simpan Aset
+              <Plus size={15} strokeWidth={1.75} />
+              {createSaving ? "Menyimpan..." : "Simpan Aset"}
             </button>
           </div>
         </form>
-      )}
+      </FormModal>
 
       {/* Live External Market Price Movement Monitor */}
       <section className="rounded-[25px] border border-ink-black bg-paper-white p-5 sm:p-6 space-y-4">
@@ -847,145 +874,190 @@ export function InvestmentsView() {
       {/* Portfolio Allocation & Performance Charts */}
       <InvestmentPortfolioCharts investments={investments} />
 
-      {/* Inline Transaction Form (Buy / Sell / Valuation Update) */}
-      {txInvId && (
-        <form
-          onSubmit={handleRecordInvTx}
-          className="rounded-[25px] border-2 border-ink-black bg-eclipse-green p-5 grid grid-cols-1 gap-4 md:grid-cols-4 items-end"
-        >
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-80">
-              Aksi ({investments.find((i) => i.id === txInvId)?.name})
-            </label>
-            <select
-              value={txInvAction}
-              onChange={(e) => setTxInvAction(e.target.value as InvestmentActionType)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base"
-            >
-              <option value="buy">Beli / Top-Up</option>
-              <option value="sell">Jual / Cairkan</option>
-              <option value="valuation_update">Update Nilai Pasar Kini</option>
-            </select>
-          </div>
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-80">
-              {txInvAction === "valuation_update"
-                ? "Nilai Pasar Terbaru (IDR)"
-                : "Nominal Transaksi (IDR)"}
-            </label>
-            <RupiahInput
-              required
-              value={txInvAmt}
-              onValueChange={setTxInvAmt}
-              placeholder="500.000"
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base font-bold"
-            />
-          </div>
-          {txInvAction !== "valuation_update" && (
+      {/* Transaction Modal (Buy / Sell / Valuation Update) */}
+      <FormModal
+        open={Boolean(txInvId)}
+        onClose={() => {
+          if (!txSaving) setTxInvId(null);
+        }}
+        title="Mutasi & Valuasi Aset"
+        subtitle={investments.find((i) => i.id === txInvId)?.name}
+        size="md"
+        busy={txSaving}
+      >
+        {txInvId && (
+          <form onSubmit={handleRecordInvTx} className="space-y-4">
             <div>
-              <label className="block font-ui text-xs font-medium opacity-80">
-                Akun Kas Terkait
+              <label
+                htmlFor="inv-tx-action"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Jenis Aksi
               </label>
               <select
-                value={txInvAcc}
-                onChange={(e) => setTxInvAcc(e.target.value)}
-                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base"
+                id="inv-tx-action"
+                value={txInvAction}
+                onChange={(e) => setTxInvAction(e.target.value as InvestmentActionType)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
               >
-                <option value="">Tanpa Mutasi Kas</option>
-                {activeAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
+                <option value="buy">Beli / Top-Up</option>
+                <option value="sell">Jual / Cairkan</option>
+                <option value="valuation_update">Update Nilai Pasar Kini</option>
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="inv-tx-amt"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                {txInvAction === "valuation_update"
+                  ? "Nilai Pasar Terbaru (IDR)"
+                  : "Nominal Transaksi (IDR)"}
+              </label>
+              <RupiahInput
+                id="inv-tx-amt"
+                required
+                autoFocus
+                value={txInvAmt}
+                onValueChange={setTxInvAmt}
+                placeholder="500.000"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-xl font-bold"
+              />
+            </div>
+            {txInvAction !== "valuation_update" && (
+              <div>
+                <label
+                  htmlFor="inv-tx-acc"
+                  className="block font-ui text-xs font-medium opacity-75"
+                >
+                  Akun Kas Terkait
+                </label>
+                <select
+                  id="inv-tx-acc"
+                  value={txInvAcc}
+                  onChange={(e) => setTxInvAcc(e.target.value)}
+                  className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+                >
+                  <option value="">Tanpa Mutasi Kas</option>
+                  {activeAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={txSaving}
+                onClick={() => setTxInvId(null)}
+                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={txSaving}
+                className="rounded-[25px] border border-ink-black bg-eclipse-green text-ink-black px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {txSaving ? "Menyimpan..." : "Simpan"}
+              </button>
+            </div>
+          </form>
+        )}
+      </FormModal>
+
+      {/* Market API & Ticker Config Modal */}
+      <FormModal
+        open={Boolean(apiEditId)}
+        onClose={() => {
+          if (!apiSaving) setApiEditId(null);
+        }}
+        title="Konfigurasi API Harga Live"
+        subtitle={investments.find((i) => i.id === apiEditId)?.name}
+        size="md"
+        busy={apiSaving}
+      >
+        {apiEditId && (
+          <form onSubmit={handleSaveApiConfig} className="space-y-4">
+            <div>
+              <label
+                htmlFor="inv-api-provider"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Provider API
+              </label>
+              <select
+                id="inv-api-provider"
+                value={editProvider}
+                onChange={(e) => setEditProvider(e.target.value as MarketProvider)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+              >
+                {Object.entries(MARKET_PROVIDER_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
                   </option>
                 ))}
               </select>
             </div>
-          )}
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="flex-1 rounded-[25px] border border-ink-black bg-ink-black text-paper-white py-2 font-ui text-sm font-medium cursor-pointer"
-            >
-              Simpan
-            </button>
-            <button
-              type="button"
-              onClick={() => setTxInvId(null)}
-              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-sm font-medium cursor-pointer"
-            >
-              Batal
-            </button>
-          </div>
-        </form>
-      )}
 
-      {/* Inline Market API & Ticker Config Editor */}
-      {apiEditId && (
-        <form
-          onSubmit={handleSaveApiConfig}
-          className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 grid grid-cols-1 gap-4 md:grid-cols-4 items-end"
-        >
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Provider API ({investments.find((i) => i.id === apiEditId)?.name})
-            </label>
-            <select
-              value={editProvider}
-              onChange={(e) => setEditProvider(e.target.value as MarketProvider)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-base"
-            >
-              {Object.entries(MARKET_PROVIDER_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </div>
+            <div>
+              <label
+                htmlFor="inv-api-ticker"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Ticker / Simbol
+              </label>
+              <input
+                id="inv-api-ticker"
+                type="text"
+                disabled={editProvider === "manual"}
+                value={editTicker}
+                onChange={(e) => setEditTicker(e.target.value)}
+                placeholder={tickerPlaceholder(editProvider)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base disabled:opacity-45"
+              />
+            </div>
 
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Ticker / Simbol
-            </label>
-            <input
-              type="text"
-              disabled={editProvider === "manual"}
-              value={editTicker}
-              onChange={(e) => setEditTicker(e.target.value)}
-              placeholder={tickerPlaceholder(editProvider)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base disabled:opacity-45"
-            />
-          </div>
+            <div>
+              <label
+                htmlFor="inv-api-units"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Jumlah Unit / Lembar / Gram
+              </label>
+              <input
+                id="inv-api-units"
+                type="text"
+                inputMode="decimal"
+                value={editUnits}
+                onChange={(e) => setEditUnits(e.target.value)}
+                placeholder="Contoh: 1600 atau 6"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
+              />
+            </div>
 
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Jumlah Unit / Lembar / Gram
-            </label>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={editUnits}
-              onChange={(e) => setEditUnits(e.target.value)}
-              placeholder="Contoh: 1600 atau 6"
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2 font-ui text-base"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              className="flex-1 rounded-[25px] border border-ink-black bg-eclipse-green py-2 font-ui text-sm font-semibold cursor-pointer"
-            >
-              Simpan API
-            </button>
-            <button
-              type="button"
-              onClick={() => setApiEditId(null)}
-              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2 font-ui text-sm font-medium cursor-pointer"
-            >
-              Batal
-            </button>
-          </div>
-        </form>
-      )}
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={apiSaving}
+                onClick={() => setApiEditId(null)}
+                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={apiSaving}
+                className="rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {apiSaving ? "Menyimpan..." : "Simpan API"}
+              </button>
+            </div>
+          </form>
+        )}
+      </FormModal>
 
       {/* Asset Cards Grid */}
       {investments.length === 0 ? (
@@ -1027,7 +1099,7 @@ export function InvestmentsView() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => void removeInvestment(inv.id)}
+                      onClick={() => setDeletingInv(inv)}
                       aria-label={`Hapus ${inv.name}`}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-transparent hover:border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
                     >
@@ -1118,6 +1190,24 @@ export function InvestmentsView() {
           </p>
         </div>
       </details>
+
+      <ConfirmDeleteModal
+        open={Boolean(deletingInv)}
+        onClose={() => setDeletingInv(null)}
+        onConfirm={async () => {
+          if (deletingInv) {
+            await removeInvestment(deletingInv.id);
+          }
+        }}
+        title="Hapus Aset Investasi?"
+        itemName={
+          deletingInv
+            ? `${deletingInv.name} · ${formatMoney(deletingInv.current_value)}`
+            : undefined
+        }
+        description="Aset ini akan dihapus dari portofolio investasimu. Riwayat mutasi di akun kas tidak berubah."
+        confirmLabel="Hapus Aset"
+      />
     </div>
   );
 }

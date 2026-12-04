@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useAuth } from "@clerk/nextjs";
 import {
   archiveAccountAction,
   contributeGoalAction,
@@ -33,6 +34,7 @@ import {
   deleteWishlistAction,
   discardReceiptDraftAction,
   executeRecurringNowAction,
+  fetchLiveSyncSnapshotAction,
   generateTelegramLinkCodeAction,
   getReceiptSignedUrlAction,
   moveWishlistAction,
@@ -46,12 +48,19 @@ import {
   saveDashboardLayoutAction,
   toggleRecurringRuleAction,
   unlinkTelegramAction,
+  updateAccountAction,
+  updateCategoryAction,
+  updateDebtAction,
+  updateGoalAction,
   updateInvestmentMarketAction,
   updateProfileAction,
+  updateRecurringRuleAction,
   updateTelegramPrefsAction,
   updateTransactionAction,
+  updateWishlistAction,
   upsertBudgetAction,
 } from "@/app/(app)/actions";
+import { createClient } from "@/lib/supabase/client";
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   sanitizeDashboardLayout,
@@ -177,6 +186,14 @@ interface WorkspaceContextValue {
     due_day: number | null;
     is_emergency_fund: boolean;
   }) => Promise<{ ok: boolean; error?: string }>;
+  editAccount: (input: {
+    id: string;
+    name: string;
+    credit_limit: number | null;
+    billing_day: number | null;
+    due_day: number | null;
+    is_emergency_fund: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
   toggleArchiveAccount: (id: string, archived: boolean) => Promise<void>;
   removeAccount: (
     id: string,
@@ -198,6 +215,9 @@ interface WorkspaceContextValue {
     metadata?: Record<string, unknown>;
   }) => Promise<{ ok: boolean; error?: string }>;
   discardReceiptDraft: (receiptPath: string) => Promise<void>;
+  getReceiptImageUrl: (
+    receiptPath: string
+  ) => Promise<{ ok: boolean; url?: string; error?: string }>;
   openReceiptImage: (receiptPath: string) => Promise<void>;
   generateTelegramCode: () => Promise<TelegramLinkCode | null>;
   updateTelegramPrefs: (prefs: {
@@ -234,6 +254,11 @@ interface WorkspaceContextValue {
     type: CategoryType;
     budget_group: BudgetGroup | null;
   }) => Promise<{ ok: boolean; error?: string }>;
+  editCategory: (input: {
+    id: string;
+    name: string;
+    budget_group: BudgetGroup | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
   removeCategory: (id: string) => Promise<void>;
   saveBudget: (input: {
     category_id: string;
@@ -253,6 +278,13 @@ interface WorkspaceContextValue {
     deadline: string | null;
     linked_account_id: string | null;
   }) => Promise<{ ok: boolean; error?: string }>;
+  editGoal: (input: {
+    id: string;
+    title: string;
+    target_amount: number;
+    deadline: string | null;
+    linked_account_id: string | null;
+  }) => Promise<{ ok: boolean; error?: string }>;
   contributeGoal: (input: {
     goal_id: string;
     amount: number;
@@ -262,6 +294,13 @@ interface WorkspaceContextValue {
   reorderGoals: (orderedIds: string[]) => Promise<void>;
 
   addWishlistItem: (input: {
+    title: string;
+    estimated_price: number;
+    priority: WishlistPriority;
+    notes: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  editWishlistItem: (input: {
+    id: string;
     title: string;
     estimated_price: number;
     priority: WishlistPriority;
@@ -315,6 +354,12 @@ interface WorkspaceContextValue {
     note: string;
     account_id: string | null;
   }) => Promise<{ ok: boolean; error?: string }>;
+  editDebt: (input: {
+    id: string;
+    counterparty: string;
+    due_date: string | null;
+    note: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   payDebt: (input: {
     debt_id: string;
     amount: number;
@@ -325,6 +370,19 @@ interface WorkspaceContextValue {
   removeDebt: (id: string) => Promise<void>;
 
   addRecurringRule: (input: {
+    title: string;
+    type: TransactionType;
+    account_id: string;
+    to_account_id: string | null;
+    category_id: string | null;
+    amount: number;
+    frequency: RecurringFrequency;
+    day_of_month: number | null;
+    next_run_date: string;
+    auto_create: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  editRecurringRule: (input: {
+    id: string;
     title: string;
     type: TransactionType;
     account_id: string;
@@ -377,8 +435,149 @@ export function WorkspaceProvider({
   const [toast, setToast] = useState<string | null>(null);
   const [hydratedPreview, setHydratedPreview] = useState(initial.mode !== "preview");
 
+  const { getToken } = useAuth();
+  const getTokenRef = useRef(getToken);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const layoutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncInFlightRef = useRef(false);
+  const syncQueuedRef = useRef(false);
+  const lastSyncAtRef = useRef(0);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    getTokenRef.current = getToken;
+  }, [getToken]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (syncDebounceRef.current) {
+        clearTimeout(syncDebounceRef.current);
+        syncDebounceRef.current = null;
+      }
+    };
+  }, []);
+
+  const runLiveSync = useCallback(async () => {
+    if (initial.mode !== "supabase") return;
+    if (syncInFlightRef.current) {
+      syncQueuedRef.current = true;
+      return;
+    }
+    syncInFlightRef.current = true;
+    try {
+      do {
+        syncQueuedRef.current = false;
+        const res = await fetchLiveSyncSnapshotAction();
+        if (!isMountedRef.current) return;
+        if (res.ok) {
+          lastSyncAtRef.current = Date.now();
+          setAccounts(res.data.accounts);
+          setCategories(res.data.categories);
+          setTransactions(res.data.transactions);
+          setBudgets(res.data.budgets);
+          setGoals(res.data.goals);
+          setWishlist(res.data.wishlist);
+          setInvestments(res.data.investments);
+          setDebts(res.data.debts);
+          setDebtPayments(res.data.debtPayments);
+          setRecurringRules(res.data.recurringRules);
+          setTelegramLink(res.data.telegramLink);
+        }
+      } while (syncQueuedRef.current && isMountedRef.current);
+    } catch {
+      // Ignore transient sync errors so UI remains responsive
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, [initial.mode]);
+
+  useEffect(() => {
+    if (initial.mode !== "supabase" || !profile.id) return;
+
+    let cancelled = false;
+    let supabaseClient: ReturnType<typeof createClient> | null = null;
+    let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null = null;
+
+    const scheduleSync = () => {
+      if (syncDebounceRef.current) clearTimeout(syncDebounceRef.current);
+      syncDebounceRef.current = setTimeout(() => {
+        syncDebounceRef.current = null;
+        void runLiveSync();
+      }, 450);
+    };
+
+    const setupRealtime = async () => {
+      try {
+        const client = createClient(() => getTokenRef.current());
+        if (cancelled) return;
+        supabaseClient = client;
+        try {
+          await client.realtime.setAuth();
+        } catch {
+          // Continue even if initial setAuth fails transiently
+        }
+        if (cancelled) return;
+
+        const filter = `user_id=eq.${profile.id}`;
+        channel = client
+          .channel(`dompetku-live-sync-${profile.id}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "transactions", filter },
+            scheduleSync
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "accounts", filter },
+            scheduleSync
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "recurring_rules", filter },
+            scheduleSync
+          )
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "telegram_links", filter },
+            scheduleSync
+          )
+          .subscribe();
+      } catch {
+        // Missing or unavailable Realtime configuration must never crash the app
+      }
+    };
+
+    void setupRealtime();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastSyncAtRef.current < 5000) return;
+      lastSyncAtRef.current = now;
+      void runLiveSync();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (syncDebounceRef.current) {
+        clearTimeout(syncDebounceRef.current);
+        syncDebounceRef.current = null;
+      }
+      if (supabaseClient && channel) {
+        try {
+          void supabaseClient.removeChannel(channel);
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+    };
+  }, [initial.mode, profile.id, runLiveSync]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -511,6 +710,49 @@ export function WorkspaceProvider({
     };
     setAccounts((prev) => [...prev, created]);
     notify(`Akun "${created.name}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const editAccount: WorkspaceContextValue["editAccount"] = async (input) => {
+    const target = accounts.find((a) => a.id === input.id);
+    if (!target) return { ok: false, error: "Akun tidak ditemukan." };
+
+    const cleanName = input.name.trim();
+    if (!cleanName) return { ok: false, error: "Nama akun wajib diisi." };
+
+    const isCC = target.type === "credit_card";
+    const nextCreditLimit =
+      isCC && input.credit_limit !== null ? Math.round(input.credit_limit) : null;
+    if (isCC && (!nextCreditLimit || nextCreditLimit <= 0)) {
+      return { ok: false, error: "Limit kartu kredit harus lebih dari 0." };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await updateAccountAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setAccounts((prev) => prev.map((a) => (a.id === input.id ? res.data : a)));
+      notify(`Akun "${res.data.name}" diperbarui.`);
+      return { ok: true };
+    }
+
+    const clampDay = (v: number | null) =>
+      v !== null && Number.isFinite(v) ? Math.min(31, Math.max(1, Math.round(v))) : null;
+
+    setAccounts((prev) =>
+      prev.map((a) =>
+        a.id === input.id
+          ? {
+              ...a,
+              name: cleanName,
+              credit_limit: isCC ? nextCreditLimit : null,
+              billing_day: isCC ? clampDay(input.billing_day) : null,
+              due_day: isCC ? clampDay(input.due_day) : null,
+              is_emergency_fund: isCC ? false : Boolean(input.is_emergency_fund),
+            }
+          : a
+      )
+    );
+    notify(`Akun "${cleanName}" diperbarui.`);
     return { ok: true };
   };
 
@@ -870,6 +1112,46 @@ export function WorkspaceProvider({
     return { ok: true };
   };
 
+  const editCategory: WorkspaceContextValue["editCategory"] = async (input) => {
+    const target = categories.find((c) => c.id === input.id);
+    if (!target) return { ok: false, error: "Kategori tidak ditemukan." };
+
+    const cleanName = input.name.trim();
+    if (!cleanName) return { ok: false, error: "Nama kategori wajib diisi." };
+
+    if (initial.mode === "supabase") {
+      const res = await updateCategoryAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setCategories((prev) => prev.map((c) => (c.id === input.id ? res.data : c)));
+      notify(`Kategori "${res.data.name}" diperbarui.`);
+      return { ok: true };
+    }
+
+    const duplicate = categories.some(
+      (c) =>
+        c.id !== input.id &&
+        c.type === target.type &&
+        c.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      return { ok: false, error: "Nama kategori tersebut sudah ada." };
+    }
+
+    setCategories((prev) =>
+      prev.map((c) =>
+        c.id === input.id
+          ? {
+              ...c,
+              name: cleanName,
+              budget_group: target.type === "expense" ? input.budget_group ?? "wants" : null,
+            }
+          : c
+      )
+    );
+    notify(`Kategori "${cleanName}" diperbarui.`);
+    return { ok: true };
+  };
+
   const removeCategory = async (id: string) => {
     if (initial.mode === "supabase") {
       const res = await deleteCategoryAction(id);
@@ -1010,6 +1292,48 @@ export function WorkspaceProvider({
     return { ok: true };
   };
 
+  const editGoal: WorkspaceContextValue["editGoal"] = async (input) => {
+    const target = goals.find((g) => g.id === input.id);
+    if (!target) return { ok: false, error: "Goal tidak ditemukan." };
+
+    const cleanTitle = input.title.trim();
+    const nextTarget = Math.round(input.target_amount);
+    if (!cleanTitle) return { ok: false, error: "Nama goal wajib diisi." };
+    if (!Number.isFinite(nextTarget) || nextTarget <= 0) {
+      return { ok: false, error: "Target dana harus lebih dari 0." };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await updateGoalAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setGoals((prev) => prev.map((g) => (g.id === input.id ? res.data : g)));
+      notify(`Goal "${res.data.title}" diperbarui.`);
+      return { ok: true };
+    }
+
+    setGoals((prev) =>
+      prev.map((g) =>
+        g.id === input.id
+          ? {
+              ...g,
+              title: cleanTitle,
+              target_amount: nextTarget,
+              deadline: input.deadline || null,
+              linked_account_id: input.linked_account_id || null,
+              status:
+                g.status === "cancelled"
+                  ? "cancelled"
+                  : g.current_amount >= nextTarget
+                    ? "completed"
+                    : "active",
+            }
+          : g
+      )
+    );
+    notify(`Goal "${cleanTitle}" diperbarui.`);
+    return { ok: true };
+  };
+
   const contributeGoal: WorkspaceContextValue["contributeGoal"] = async (input) => {
     const goal = goals.find((g) => g.id === input.goal_id);
     if (!goal) return { ok: false, error: "Goal tidak ditemukan." };
@@ -1121,6 +1445,42 @@ export function WorkspaceProvider({
     };
     setWishlist((prev) => [...prev, created]);
     notify(`Wishlist "${created.title}" ditambahkan.`);
+    return { ok: true };
+  };
+
+  const editWishlistItem: WorkspaceContextValue["editWishlistItem"] = async (input) => {
+    const target = wishlist.find((w) => w.id === input.id);
+    if (!target) return { ok: false, error: "Wishlist tidak ditemukan." };
+
+    const cleanTitle = input.title.trim();
+    const nextPrice = Math.round(input.estimated_price);
+    if (!cleanTitle) return { ok: false, error: "Nama barang wishlist wajib diisi." };
+    if (!Number.isFinite(nextPrice) || nextPrice <= 0) {
+      return { ok: false, error: "Estimasi harga harus lebih dari 0." };
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await updateWishlistAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setWishlist((prev) => prev.map((w) => (w.id === input.id ? res.data : w)));
+      notify(`Wishlist "${res.data.title}" diperbarui.`);
+      return { ok: true };
+    }
+
+    setWishlist((prev) =>
+      prev.map((w) =>
+        w.id === input.id
+          ? {
+              ...w,
+              title: cleanTitle,
+              estimated_price: nextPrice,
+              priority: input.priority,
+              notes: input.notes.trim(),
+            }
+          : w
+      )
+    );
+    notify(`Wishlist "${cleanTitle}" diperbarui.`);
     return { ok: true };
   };
 
@@ -1504,6 +1864,37 @@ export function WorkspaceProvider({
     return { ok: true };
   };
 
+  const editDebt: WorkspaceContextValue["editDebt"] = async (input) => {
+    const target = debts.find((d) => d.id === input.id);
+    if (!target) return { ok: false, error: "Data utang/piutang tidak ditemukan." };
+
+    const cleanCounterparty = input.counterparty.trim();
+    if (!cleanCounterparty) return { ok: false, error: "Nama pihak wajib diisi." };
+
+    if (initial.mode === "supabase") {
+      const res = await updateDebtAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setDebts((prev) => prev.map((d) => (d.id === input.id ? res.data : d)));
+      notify(`Catatan "${res.data.counterparty}" diperbarui.`);
+      return { ok: true };
+    }
+
+    setDebts((prev) =>
+      prev.map((d) =>
+        d.id === input.id
+          ? {
+              ...d,
+              counterparty: cleanCounterparty,
+              due_date: input.due_date || null,
+              note: input.note.trim(),
+            }
+          : d
+      )
+    );
+    notify(`Catatan "${cleanCounterparty}" diperbarui.`);
+    return { ok: true };
+  };
+
   const payDebt: WorkspaceContextValue["payDebt"] = async (input) => {
     const target = debts.find((d) => d.id === input.debt_id);
     if (!target) return { ok: false, error: "Data tidak ditemukan." };
@@ -1644,6 +2035,63 @@ export function WorkspaceProvider({
     return { ok: true };
   };
 
+  const editRecurringRule: WorkspaceContextValue["editRecurringRule"] = async (input) => {
+    const target = recurringRules.find((r) => r.id === input.id);
+    if (!target) return { ok: false, error: "Jadwal berulang tidak ditemukan." };
+
+    const cleanTitle = input.title.trim();
+    const nextAmount = Math.round(input.amount);
+    if (!cleanTitle) return { ok: false, error: "Judul jadwal berulang wajib diisi." };
+    if (!Number.isFinite(nextAmount) || nextAmount <= 0) {
+      return { ok: false, error: "Nominal jadwal harus lebih dari 0." };
+    }
+
+    if (input.type === "transfer") {
+      const src = accounts.find((a) => a.id === input.account_id);
+      if (src?.type === "credit_card") {
+        return { ok: false, error: "Transfer tidak boleh bersumber dari kartu kredit." };
+      }
+      if (!input.to_account_id || input.to_account_id === input.account_id) {
+        return { ok: false, error: "Pilih akun tujuan transfer yang berbeda." };
+      }
+    }
+
+    if (initial.mode === "supabase") {
+      const res = await updateRecurringRuleAction(input);
+      if (!res.ok) return { ok: false, error: res.error };
+      setRecurringRules((prev) => prev.map((r) => (r.id === input.id ? res.data : r)));
+      notify(`Jadwal "${res.data.title}" diperbarui.`);
+      return { ok: true };
+    }
+
+    const nextDayOfMonth =
+      input.frequency === "monthly" && input.day_of_month !== null
+        ? Math.min(31, Math.max(1, Math.round(input.day_of_month)))
+        : null;
+
+    setRecurringRules((prev) =>
+      prev.map((r) =>
+        r.id === input.id
+          ? {
+              ...r,
+              title: cleanTitle,
+              type: input.type,
+              account_id: input.account_id,
+              to_account_id: input.type === "transfer" ? input.to_account_id : null,
+              category_id: input.type === "transfer" ? null : input.category_id,
+              amount: nextAmount,
+              frequency: input.frequency,
+              day_of_month: nextDayOfMonth,
+              next_run_date: input.next_run_date,
+              auto_create: input.auto_create,
+            }
+          : r
+      )
+    );
+    notify(`Jadwal "${cleanTitle}" diperbarui.`);
+    return { ok: true };
+  };
+
   const toggleRecurringRule = async (
     id: string,
     patch: { is_active?: boolean; auto_create?: boolean }
@@ -1744,17 +2192,31 @@ export function WorkspaceProvider({
     }
   };
 
-  const openReceiptImage = async (receiptPath: string) => {
+  const getReceiptImageUrl: WorkspaceContextValue["getReceiptImageUrl"] = async (
+    receiptPath
+  ) => {
+    if (/^(https?:|blob:|data:)/i.test(receiptPath)) {
+      return { ok: true, url: receiptPath };
+    }
     if (initial.mode === "supabase") {
       const res = await getReceiptSignedUrlAction(receiptPath);
-      if (!res.ok) {
-        notify(res.error);
-        return;
-      }
-      window.open(res.data, "_blank", "noopener,noreferrer");
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, url: res.data };
+    }
+    return {
+      ok: false,
+      error:
+        "Mode preview lokal: lampiran foto struk tersimpan penuh saat terhubung ke Supabase Storage.",
+    };
+  };
+
+  const openReceiptImage = async (receiptPath: string) => {
+    const res = await getReceiptImageUrl(receiptPath);
+    if (!res.ok || !res.url) {
+      notify(res.error ?? "Gagal membuka foto struk.");
       return;
     }
-    notify("Preview lokal: lampiran struk tersimpan penuh saat terhubung ke Supabase Storage.");
+    window.open(res.url, "_blank", "noopener,noreferrer");
   };
 
   const generateTelegramCode = async (): Promise<TelegramLinkCode | null> => {
@@ -1820,11 +2282,13 @@ export function WorkspaceProvider({
   // never force WorkspaceContext consumers to re-render when unrelated state ticks.
   const actionsRef = useRef({
     addAccount,
+    editAccount,
     toggleArchiveAccount,
     removeAccount,
     reorderAccounts,
     addTransaction,
     discardReceiptDraft,
+    getReceiptImageUrl,
     openReceiptImage,
     generateTelegramCode,
     updateTelegramPrefs,
@@ -1834,6 +2298,7 @@ export function WorkspaceProvider({
     editTransaction,
     removeTransaction,
     addCategory,
+    editCategory,
     removeCategory,
     saveBudget,
     removeBudget,
@@ -1842,10 +2307,12 @@ export function WorkspaceProvider({
     updateDashboardLayout,
     resetDashboardLayout,
     addGoal,
+    editGoal,
     contributeGoal,
     removeGoal,
     reorderGoals,
     addWishlistItem,
+    editWishlistItem,
     moveWishlistItems,
     convertWishlistToGoal,
     purchaseWishlistItem,
@@ -1855,9 +2322,11 @@ export function WorkspaceProvider({
     recordInvestmentTx,
     removeInvestment,
     addDebt,
+    editDebt,
     payDebt,
     removeDebt,
     addRecurringRule,
+    editRecurringRule,
     toggleRecurringRule,
     executeRecurringNow,
     removeRecurringRule,
@@ -1866,11 +2335,13 @@ export function WorkspaceProvider({
   useEffect(() => {
     actionsRef.current = {
       addAccount,
+      editAccount,
       toggleArchiveAccount,
       removeAccount,
       reorderAccounts,
       addTransaction,
       discardReceiptDraft,
+      getReceiptImageUrl,
       openReceiptImage,
       generateTelegramCode,
       updateTelegramPrefs,
@@ -1880,6 +2351,7 @@ export function WorkspaceProvider({
       editTransaction,
       removeTransaction,
       addCategory,
+      editCategory,
       removeCategory,
       saveBudget,
       removeBudget,
@@ -1888,10 +2360,12 @@ export function WorkspaceProvider({
       updateDashboardLayout,
       resetDashboardLayout,
       addGoal,
+      editGoal,
       contributeGoal,
       removeGoal,
       reorderGoals,
       addWishlistItem,
+      editWishlistItem,
       moveWishlistItems,
       convertWishlistToGoal,
       purchaseWishlistItem,
@@ -1901,9 +2375,11 @@ export function WorkspaceProvider({
       recordInvestmentTx,
       removeInvestment,
       addDebt,
+      editDebt,
       payDebt,
       removeDebt,
       addRecurringRule,
+      editRecurringRule,
       toggleRecurringRule,
       executeRecurringNow,
       removeRecurringRule,
@@ -1914,6 +2390,8 @@ export function WorkspaceProvider({
     () => ({
       addAccount: (...args: Parameters<typeof addAccount>) =>
         actionsRef.current.addAccount(...args),
+      editAccount: (...args: Parameters<typeof editAccount>) =>
+        actionsRef.current.editAccount(...args),
       toggleArchiveAccount: (...args: Parameters<typeof toggleArchiveAccount>) =>
         actionsRef.current.toggleArchiveAccount(...args),
       removeAccount: (...args: Parameters<typeof removeAccount>) =>
@@ -1924,6 +2402,8 @@ export function WorkspaceProvider({
         actionsRef.current.addTransaction(...args),
       discardReceiptDraft: (...args: Parameters<typeof discardReceiptDraft>) =>
         actionsRef.current.discardReceiptDraft(...args),
+      getReceiptImageUrl: (...args: Parameters<typeof getReceiptImageUrl>) =>
+        actionsRef.current.getReceiptImageUrl(...args),
       openReceiptImage: (...args: Parameters<typeof openReceiptImage>) =>
         actionsRef.current.openReceiptImage(...args),
       generateTelegramCode: (...args: Parameters<typeof generateTelegramCode>) =>
@@ -1943,6 +2423,8 @@ export function WorkspaceProvider({
         actionsRef.current.removeTransaction(...args),
       addCategory: (...args: Parameters<typeof addCategory>) =>
         actionsRef.current.addCategory(...args),
+      editCategory: (...args: Parameters<typeof editCategory>) =>
+        actionsRef.current.editCategory(...args),
       removeCategory: (...args: Parameters<typeof removeCategory>) =>
         actionsRef.current.removeCategory(...args),
       saveBudget: (...args: Parameters<typeof saveBudget>) =>
@@ -1959,6 +2441,8 @@ export function WorkspaceProvider({
         actionsRef.current.resetDashboardLayout(...args),
       addGoal: (...args: Parameters<typeof addGoal>) =>
         actionsRef.current.addGoal(...args),
+      editGoal: (...args: Parameters<typeof editGoal>) =>
+        actionsRef.current.editGoal(...args),
       contributeGoal: (...args: Parameters<typeof contributeGoal>) =>
         actionsRef.current.contributeGoal(...args),
       removeGoal: (...args: Parameters<typeof removeGoal>) =>
@@ -1967,6 +2451,8 @@ export function WorkspaceProvider({
         actionsRef.current.reorderGoals(...args),
       addWishlistItem: (...args: Parameters<typeof addWishlistItem>) =>
         actionsRef.current.addWishlistItem(...args),
+      editWishlistItem: (...args: Parameters<typeof editWishlistItem>) =>
+        actionsRef.current.editWishlistItem(...args),
       moveWishlistItems: (...args: Parameters<typeof moveWishlistItems>) =>
         actionsRef.current.moveWishlistItems(...args),
       convertWishlistToGoal: (...args: Parameters<typeof convertWishlistToGoal>) =>
@@ -1985,12 +2471,16 @@ export function WorkspaceProvider({
         actionsRef.current.removeInvestment(...args),
       addDebt: (...args: Parameters<typeof addDebt>) =>
         actionsRef.current.addDebt(...args),
+      editDebt: (...args: Parameters<typeof editDebt>) =>
+        actionsRef.current.editDebt(...args),
       payDebt: (...args: Parameters<typeof payDebt>) =>
         actionsRef.current.payDebt(...args),
       removeDebt: (...args: Parameters<typeof removeDebt>) =>
         actionsRef.current.removeDebt(...args),
       addRecurringRule: (...args: Parameters<typeof addRecurringRule>) =>
         actionsRef.current.addRecurringRule(...args),
+      editRecurringRule: (...args: Parameters<typeof editRecurringRule>) =>
+        actionsRef.current.editRecurringRule(...args),
       toggleRecurringRule: (...args: Parameters<typeof toggleRecurringRule>) =>
         actionsRef.current.toggleRecurringRule(...args),
       executeRecurringNow: (...args: Parameters<typeof executeRecurringNow>) =>

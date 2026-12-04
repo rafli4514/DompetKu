@@ -19,6 +19,7 @@ drop function if exists public.rpc_delete_transaction(uuid) cascade;
 drop function if exists public.rpc_record_split_bill(uuid, uuid, bigint, text, text, timestamptz, jsonb) cascade;
 drop function if exists public.rpc_create_debt(text, text, bigint, date, date, text, uuid) cascade;
 drop function if exists public.rpc_pay_debt(uuid, bigint, uuid, boolean, text) cascade;
+drop function if exists public.rpc_update_debt(uuid, text, date, text) cascade;
 drop function if exists public.rpc_delete_debt(uuid) cascade;
 drop function if exists public.rpc_contribute_goal(uuid, bigint, uuid) cascade;
 drop function if exists public.rpc_record_investment_tx(uuid, text, bigint, uuid, text) cascade;

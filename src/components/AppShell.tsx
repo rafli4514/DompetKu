@@ -265,6 +265,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 	return (
 		<div className="min-h-dvh app-canvas-bg text-ink-black flex flex-col md:flex-row">
+			<a href="#main-content" className="visually-hidden dk-skip-link">
+				Lewati ke konten utama
+			</a>
 			{/* Web Left Sidebar (md auto-rail 76px, lg+ expanded) */}
 			<aside
 				aria-label="Sidebar aplikasi"
@@ -531,7 +534,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 					</div>
 				</header>
 
-				<main className="mx-auto w-full min-w-0 max-w-[1240px] px-3 sm:px-6 lg:px-8 py-4 sm:py-6 md:py-7">
+				<main
+					id="main-content"
+					tabIndex={-1}
+					className="mx-auto w-full min-w-0 max-w-[1240px] px-3 sm:px-6 lg:px-8 py-4 sm:py-6 md:py-7 focus:outline-none"
+				>
 					{children}
 				</main>
 			</div>
@@ -640,6 +647,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 				id="mobile-more-sheet"
 				ref={moreDialogRef}
 				aria-label="Menu navigasi lainnya"
+				{...({ closedby: "any" } as Record<string, string>)}
 				onClose={() => setMoreOpen(false)}
 				onClick={(e) => {
 					if (e.target === e.currentTarget) closeMoreSheet();

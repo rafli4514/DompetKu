@@ -16,11 +16,15 @@ export interface AiTransactionDraft {
   note: string;
   confidence: number;
   items: AiParsedItem[];
-  provider: "n8n_gemini" | "local_smart_fallback";
+  provider: "direct_gemini" | "n8n_gemini" | "local_smart_fallback";
 }
 
 function parseIndonesianAmount(text: string): number | null {
-  const normalized = text.toLowerCase();
+  // Strip ISO & dd/mm/yyyy dates so years like 2026 in "2026-12-01" are never misread as Rupiah amounts
+  const normalized = text
+    .toLowerCase()
+    .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, " ")
+    .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, " ");
 
   // Match patterns like "1,5jt", "1.5 juta", "28rb", "28.5rb", "150k", "rp 54.500", "54500"
   const jtMatch = normalized.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta)\b/);
@@ -85,6 +89,9 @@ export function parseIndonesianQuickAddFallback(
     .map((acc) => {
       const fullName = acc.name.toLowerCase();
       let pos = lower.indexOf(fullName);
+      let end = pos !== -1 ? pos + fullName.length : -1;
+      let isExact = pos !== -1;
+
       if (pos === -1) {
         const tokens = fullName
           .split(/\s+/)
@@ -93,29 +100,39 @@ export function parseIndonesianQuickAddFallback(
           const idx = lower.indexOf(tok);
           if (idx !== -1 && (pos === -1 || idx < pos)) {
             pos = idx;
+            end = idx + tok.length;
+            isExact = false;
           }
         }
       }
-      return { acc, pos };
+      return { acc, pos, end, isExact };
     })
     .filter((entry) => entry.pos !== -1)
-    .sort((a, b) => a.pos - b.pos)
-    .map((entry) => entry.acc);
+    .sort((a, b) => a.pos - b.pos || Number(b.isExact) - Number(a.isExact));
 
   let accountId: string | null = null;
   let toAccountId: string | null = null;
 
   if (txType === "transfer") {
-    const srcCandidate =
-      mentionedAccounts.find((a) => a.type !== "credit_card") ?? nonCC[0] ?? null;
+    const srcEntry =
+      mentionedAccounts.find((entry) => entry.acc.type !== "credit_card") ?? null;
+    const srcCandidate = srcEntry?.acc ?? nonCC[0] ?? null;
+    const dstEntry = mentionedAccounts.find((entry) => {
+      if (entry.acc.id === srcCandidate?.id) return false;
+      // Avoid matching a second account on the exact same text span (e.g. "bca" matching both "Rekening BCA" and "BCA Visa")
+      if (srcEntry && entry.pos < srcEntry.end && entry.end > srcEntry.pos) {
+        return false;
+      }
+      return true;
+    });
     const dstCandidate =
-      mentionedAccounts.find((a) => a.id !== srcCandidate?.id) ??
+      dstEntry?.acc ??
       activeAccounts.find((a) => a.id !== srcCandidate?.id) ??
       null;
     accountId = srcCandidate?.id ?? null;
     toAccountId = dstCandidate?.id ?? null;
   } else {
-    accountId = mentionedAccounts[0]?.id ?? nonCC[0]?.id ?? activeAccounts[0]?.id ?? null;
+    accountId = mentionedAccounts[0]?.acc.id ?? nonCC[0]?.id ?? activeAccounts[0]?.id ?? null;
   }
 
   // Match category by keywords
@@ -205,7 +222,8 @@ export function sanitizeN8nDraft(
   raw: unknown,
   accounts: Account[],
   categories: Category[],
-  today: string
+  today: string,
+  provider: "direct_gemini" | "n8n_gemini" = "n8n_gemini"
 ): AiTransactionDraft | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
@@ -215,18 +233,23 @@ export function sanitizeN8nDraft(
   const amount = Math.round(Number(obj.amount ?? 0));
   if (!Number.isFinite(amount) || amount <= 0) return null;
 
-  const validAccountIds = new Set(accounts.filter((a) => !a.is_archived).map((a) => a.id));
+  const activeAccounts = accounts.filter((a) => !a.is_archived);
+  const validAccountIds = new Set(activeAccounts.map((a) => a.id));
+  const validTransferSourceIds = new Set(
+    activeAccounts.filter((a) => a.type !== "credit_card").map((a) => a.id)
+  );
   const validCatIds = new Set(
     categories.filter((c) => c.type === (type === "income" ? "income" : "expense")).map((c) => c.id)
   );
 
   const defaultAcc =
-    accounts.find((a) => !a.is_archived && a.type !== "credit_card")?.id ??
-    accounts.find((a) => !a.is_archived)?.id ??
+    activeAccounts.find((a) => a.type !== "credit_card")?.id ??
+    activeAccounts[0]?.id ??
     null;
 
+  const allowedSourceIds = type === "transfer" ? validTransferSourceIds : validAccountIds;
   const account_id =
-    typeof obj.account_id === "string" && validAccountIds.has(obj.account_id)
+    typeof obj.account_id === "string" && allowedSourceIds.has(obj.account_id)
       ? obj.account_id
       : defaultAcc;
 
@@ -239,17 +262,18 @@ export function sanitizeN8nDraft(
       : null;
 
   const category_id =
-    type !== "transfer" &&
-    typeof obj.category_id === "string" &&
-    validCatIds.has(obj.category_id)
-      ? obj.category_id
-      : categories.find((c) => c.type === (type === "income" ? "income" : "expense"))?.id ??
-        null;
+    type === "transfer"
+      ? null
+      : typeof obj.category_id === "string" && validCatIds.has(obj.category_id)
+        ? obj.category_id
+        : categories.find((c) => c.type === (type === "income" ? "income" : "expense"))?.id ??
+          null;
 
-  const occurred_at =
-    typeof obj.occurred_at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(obj.occurred_at)
-      ? obj.occurred_at
-      : today;
+  const rawDateMatch =
+    typeof obj.occurred_at === "string"
+      ? obj.occurred_at.trim().match(/^(\d{4}-\d{2}-\d{2})(?:$|[T\s])/)
+      : null;
+  const occurred_at = rawDateMatch ? rawDateMatch[1] : today;
 
   const items: AiParsedItem[] = Array.isArray(obj.items)
     ? obj.items
@@ -274,6 +298,6 @@ export function sanitizeN8nDraft(
     note: String(obj.note ?? "").trim().slice(0, 200),
     confidence: Math.min(1, Math.max(0, Number(obj.confidence ?? 0.9))),
     items,
-    provider: "n8n_gemini",
+    provider,
   };
 }

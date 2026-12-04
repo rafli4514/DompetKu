@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import {
   Camera,
   Check,
+  ImageUp,
   Sparkles,
   Wand2,
   X,
@@ -11,6 +12,7 @@ import {
 import type { AiTransactionDraft } from "@/lib/ai-parser";
 import { formatInlineNumbersInText } from "@/lib/format";
 import type { TransactionType } from "@/types/finance";
+import { CameraCaptureModal } from "./CameraCaptureModal";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -83,6 +85,7 @@ export function SmartAiInput({
   const [quickText, setQuickText] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
   const handleQuickTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
@@ -161,11 +164,7 @@ export function SmartAiInput({
     }
   };
 
-  const handleReceiptChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const rawFile = e.target.files?.[0];
-    e.target.value = "";
-    if (!rawFile) return;
-
+  const processReceiptFile = async (rawFile: File) => {
     setLoading(true);
     setError(null);
 
@@ -190,6 +189,7 @@ export function SmartAiInput({
         URL.revokeObjectURL(localThumb);
         setError(json.error?.message ?? "Gagal membaca foto struk.");
       } else {
+        if (previewThumb) URL.revokeObjectURL(previewThumb);
         setDraft(json.data.draft);
         setReceiptPath(json.data.receipt_path);
         setPreviewThumb(localThumb);
@@ -199,6 +199,13 @@ export function SmartAiInput({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleReceiptChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rawFile = e.target.files?.[0];
+    e.target.value = "";
+    if (!rawFile) return;
+    await processReceiptFile(rawFile);
   };
 
   const handleCancelDraft = async () => {
@@ -288,20 +295,33 @@ export function SmartAiInput({
           />
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => setCameraOpen(true)}
+            aria-label="Foto struk langsung dengan kamera"
+            title="Foto struk langsung dengan kamera"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2.5 font-ui text-xs font-medium text-ink-black hover:bg-ink-black hover:text-paper-white transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <Camera size={15} strokeWidth={1.5} aria-hidden="true" /> Kamera
+          </button>
+
           <button
             type="button"
             disabled={loading}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-xs font-medium text-ink-black hover:bg-ink-black hover:text-paper-white transition-colors cursor-pointer disabled:opacity-60"
+            aria-label="Unggah foto struk dari galeri"
+            title="Unggah foto struk dari galeri"
+            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2.5 font-ui text-xs font-medium text-ink-black hover:bg-ink-black hover:text-paper-white transition-colors cursor-pointer disabled:opacity-60"
           >
-            <Camera size={15} strokeWidth={1.5} aria-hidden="true" /> Struk
+            <ImageUp size={15} strokeWidth={1.5} aria-hidden="true" /> Galeri
           </button>
 
           <button
             type="submit"
             disabled={loading || !quickText.trim()}
-            className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
           >
             <Wand2 size={15} strokeWidth={1.5} aria-hidden="true" />
             {loading ? "Memproses..." : "Catat AI"}
@@ -323,9 +343,11 @@ export function SmartAiInput({
         <div className="rounded-[25px] border-2 border-ink-black bg-eclipse-green p-5 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="rounded-[25px] border border-ink-black bg-paper-white px-3 py-0.5 font-ui text-xs font-medium">
-              {draft.provider === "n8n_gemini"
-                ? `Diekstrak Gemini via n8n (${Math.round(draft.confidence * 100)}%)`
-                : "Draft parser lokal — periksa sebelum simpan"}
+              {draft.provider === "direct_gemini"
+                ? `Diekstrak Gemini AI (${Math.round(draft.confidence * 100)}%)`
+                : draft.provider === "n8n_gemini"
+                  ? `Diekstrak Gemini via n8n (${Math.round(draft.confidence * 100)}%)`
+                  : "Draft parser lokal — periksa sebelum simpan"}
             </span>
             <button
               type="button"
@@ -555,6 +577,11 @@ export function SmartAiInput({
           </div>
         </div>
       )}
+      <CameraCaptureModal
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => void processReceiptFile(file)}
+      />
     </section>
   );
 }

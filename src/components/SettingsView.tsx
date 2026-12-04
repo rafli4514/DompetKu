@@ -19,10 +19,10 @@ import {
   Trash2,
   Unplug,
   UserCog,
-  X,
 } from "lucide-react";
 import type { TelegramLinkCode } from "@/types/finance";
 import { ClerkUserAvatar } from "./ClerkUserAvatar";
+import { FormModal } from "./FormModal";
 import { ThemePaletteControl, ThemeThreeStateControl } from "./ThemeToggle";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -649,16 +649,26 @@ export function SettingsView() {
                       <code className="font-mono-label text-lg font-bold tracking-[0.16em]">
                         /link {activeCode.code}
                       </code>
-                      <button
-                        type="button"
-                        onClick={() => void copyCommand(`/link ${activeCode.code}`)}
-                        className="inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1 font-ui text-xs font-medium cursor-pointer"
-                      >
-                        <Copy size={12} strokeWidth={1.5} aria-hidden="true" /> Salin
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void copyCommand(`/link ${activeCode.code}`)}
+                          className="compact-chip-btn inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3 py-1 font-ui text-xs font-medium cursor-pointer"
+                        >
+                          <Copy size={12} strokeWidth={1.5} aria-hidden="true" /> Salin
+                        </button>
+                        <a
+                          href={`https://t.me/${botUsername}?start=${activeCode.code}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="compact-chip-btn inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-ink-black px-3 py-1 font-ui text-xs font-medium text-paper-white hover:bg-paper-white hover:text-ink-black transition-colors"
+                        >
+                          <Bot size={12} strokeWidth={1.5} aria-hidden="true" /> Buka Bot
+                        </a>
+                      </div>
                     </div>
                     <p className="font-ui text-sm">
-                      Kirim perintah di atas ke <strong>@{botUsername}</strong> di Telegram.
+                      Klik <strong>Buka Bot</strong> lalu tekan <strong>Start</strong>, atau kirim perintah di atas ke <strong>@{botUsername}</strong> di Telegram.
                     </p>
                   </div>
                 )}
@@ -763,111 +773,80 @@ export function SettingsView() {
       </div>
 
       {/* Permanent Delete User Account Confirmation Modal */}
-      {showDeleteAccountModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-user-account-title"
-          onClick={() => {
-            if (!deletingUserAccount) setShowDeleteAccountModal(false);
-          }}
-        >
-          <div
-            className="w-full sm:max-w-md max-h-[88dvh] overflow-y-auto rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border border-ink-black bg-paper-white p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 text-ink-black space-y-4 sm:space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink-black bg-ink-black text-paper-white">
-                  <AlertTriangle size={16} strokeWidth={1.5} aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="font-ui text-xs font-medium opacity-65">
-                    Konfirmasi permanen
-                  </p>
-                  <h2
-                    id="delete-user-account-title"
-                    className="font-display text-2xl font-light leading-tight"
-                  >
-                    Hapus Akun DompetKu?
-                  </h2>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={deletingUserAccount}
-                onClick={() => setShowDeleteAccountModal(false)}
-                aria-label="Tutup dialog hapus akun"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
-              >
-                <X size={15} strokeWidth={1.5} />
-              </button>
-            </div>
+      <FormModal
+        open={showDeleteAccountModal}
+        onClose={() => {
+          if (!deletingUserAccount) setShowDeleteAccountModal(false);
+        }}
+        title="Hapus Akun DompetKu?"
+        subtitle="Konfirmasi penghapusan permanen"
+        size="md"
+        busy={deletingUserAccount}
+      >
+        <div className="space-y-4">
+          <div className="rounded-[20px] border border-ink-black bg-eclipse-green/30 p-4 space-y-1.5">
+            <p className="font-ui text-sm font-bold">
+              Semua data kamu akan dihapus permanen dan tidak bisa dipulihkan:
+            </p>
+            <p className="font-ui text-xs leading-relaxed opacity-90">
+              Profil (@{profile.username}), seluruh dompet/rekening, riwayat transaksi,
+              anggaran, target, wishlist, portofolio investasi, utang/piutang, aturan
+              rutin, foto struk, dan tautan bot Telegram.
+            </p>
+          </div>
 
-            <div className="rounded-[20px] border border-ink-black bg-eclipse-green/30 p-4 space-y-1.5">
-              <p className="font-ui text-sm font-bold">
-                Semua data kamu akan dihapus permanen dan tidak bisa dipulihkan:
-              </p>
-              <p className="font-ui text-xs leading-relaxed opacity-90">
-                Profil (@{profile.username}), seluruh dompet/rekening, riwayat transaksi,
-                anggaran, target, wishlist, portofolio investasi, utang/piutang, aturan
-                rutin, foto struk, dan tautan bot Telegram.
-              </p>
-            </div>
+          <div>
+            <label
+              htmlFor="confirm-delete-user-input"
+              className="font-ui text-xs font-medium"
+            >
+              Ketik{" "}
+              <span className="rounded bg-ink-black px-1.5 py-0.5 font-mono-label text-paper-white">
+                {expectedDeleteKeyword}
+              </span>{" "}
+              untuk konfirmasi
+            </label>
+            <input
+              id="confirm-delete-user-input"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={deleteConfirmInput}
+              onChange={(e) => setDeleteConfirmInput(e.target.value)}
+              placeholder={expectedDeleteKeyword}
+              className="mt-2 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-mono-label text-sm"
+            />
+          </div>
 
-            <div>
-              <label
-                htmlFor="confirm-delete-user-input"
-                className="font-ui text-xs font-medium"
-              >
-                Ketik{" "}
-                <span className="rounded bg-ink-black px-1.5 py-0.5 font-mono-label text-paper-white">
-                  {expectedDeleteKeyword}
-                </span>{" "}
-                untuk konfirmasi
-              </label>
-              <input
-                id="confirm-delete-user-input"
-                type="text"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={deleteConfirmInput}
-                onChange={(e) => setDeleteConfirmInput(e.target.value)}
-                placeholder={expectedDeleteKeyword}
-                className="mt-2 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-mono-label text-sm"
-              />
-            </div>
+          {deleteAccountError && (
+            <p className="rounded-[18px] border border-ink-black bg-ink-black px-3.5 py-2 font-ui text-xs text-paper-white">
+              {deleteAccountError}
+            </p>
+          )}
 
-            {deleteAccountError && (
-              <p className="rounded-[18px] border border-ink-black bg-ink-black px-3.5 py-2 font-ui text-xs text-paper-white">
-                {deleteAccountError}
-              </p>
-            )}
-
-            <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={deletingUserAccount}
-                onClick={() => setShowDeleteAccountModal(false)}
-                className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 sm:py-2 font-ui text-xs font-medium cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={!canConfirmUserDelete || deletingUserAccount}
-                onClick={() => void handleDeleteUserAccount()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-ink-black px-5 py-2.5 sm:py-2 font-ui text-xs font-semibold text-paper-white hover:bg-eclipse-green hover:text-ink-black disabled:opacity-40 transition-colors cursor-pointer"
-              >
-                <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
-                {deletingUserAccount ? "Menghapus akun..." : "Ya, Hapus Permanen"}
-              </button>
-            </div>
+          <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              autoFocus
+              disabled={deletingUserAccount}
+              onClick={() => setShowDeleteAccountModal(false)}
+              className="rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 sm:py-2 font-ui text-xs font-medium cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={!canConfirmUserDelete || deletingUserAccount}
+              onClick={() => void handleDeleteUserAccount()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-ink-black px-5 py-2.5 sm:py-2 font-ui text-xs font-semibold text-paper-white hover:bg-eclipse-green hover:text-ink-black disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
+              {deletingUserAccount ? "Menghapus akun..." : "Ya, Hapus Permanen"}
+            </button>
           </div>
         </div>
-      )}
+      </FormModal>
     </div>
   );
 }

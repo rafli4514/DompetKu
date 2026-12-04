@@ -239,11 +239,15 @@ export function computeMonthlyAnalytics(
 
   const debtRatio = totalIncome > 0 ? (totalLiabilities / totalIncome) * 100 : 0;
   const debtPillar =
-    debtRatio <= 30
+    totalLiabilities <= 0
       ? 25
-      : debtRatio >= 60
+      : totalIncome <= 0
         ? 0
-        : Math.round(((60 - debtRatio) / 30) * 25);
+        : debtRatio <= 30
+          ? 25
+          : debtRatio >= 60
+            ? 0
+            : Math.round(((60 - debtRatio) / 30) * 25);
 
   const periodFirst = `${monthPrefix}-01`;
   const monthBudgets = budgets.filter((b) => b.period_month === periodFirst);

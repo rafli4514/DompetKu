@@ -1,22 +1,26 @@
 # DompetKu — Indeks Dokumentasi Produk & Teknis
 
-Seluruh konteks produk, arsitektur, kontrak API, keamanan, diagram UML, otomasi n8n, dan spesifikasi halaman DompetKu tersimpan rapi di folder `docs/` ini sebagai acuan tunggal sebelum dan selama implementasi.
+Seluruh dokumentasi produk, arsitektur, kontrak API, keamanan, standar web modern, panduan deploy Vercel, diagram UML, dan aset media DompetKu tersimpan rapi di folder `docs/` ini.
 
-## Daftar Dokumen (Urutan Baca yang Disarankan)
+## Daftar Dokumen
 
 | # | Dokumen | Fokus Utama |
 |---|---|---|
-| 1 | **[PRD.md](./PRD.md)** | Visi produk, masalah pengguna, goals/non-goals, daftar lengkap 7 modul fitur, user flows, dan roadmap 3 fase |
-| 2 | **[SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md)** | Arsitektur Next.js 16 + Supabase + n8n + Telegram, ERD lengkap (14+ tabel), aturan akuntansi & analitik, RPC atomik, dan rencana migrasi |
-| 3 | **[API_DESIGN.md](./API_DESIGN.md)** | Kontrak HTTP Route Handlers, katalog Server Actions, daftar lengkap PostgreSQL RPC, Webhook n8n, dan perintah Telegram Bot |
-| 4 | **[SECURITY.md](./SECURITY.md)** | Threat model, matriks RLS per tabel, keamanan `SECURITY DEFINER` RPC, Storage privat, webhook secret, anti prompt-injection AI, & hardening CSV |
-| 5 | **[UML_AND_DIAGRAMS.md](./UML_AND_DIAGRAMS.md)** | Use Case, Domain Class Diagram, Activity Diagrams, Sequence Diagrams, dan State Diagrams (Mermaid) |
-| 6 | **[N8N_WORKFLOWS.md](./N8N_WORKFLOWS.md)** | Blueprint node-per-node 4 workflow n8n (`WF-1`–`WF-4`), system prompt & JSON Schema Gemini Flash, dan template pesan Telegram |
-| 7 | **[PAGES_AND_UI_MAP.md](./PAGES_AND_UI_MAP.md)** | Sitemap lengkap, detail 3 halaman publik + 9 halaman privat, shell navigasi desktop/mobile, dan kepatuhan desain Eclipse |
-| 8 | **[CHARTS_AND_INTERACTIVITY.md](./CHARTS_AND_INTERACTIVITY.md)** | Katalog 8 grafik interaktif (`recharts` + pola SVG Eclipse) dan sistem workspace modular ala Notion (`@dnd-kit`, drag/resize widget, Kanban Wishlist, `Ctrl+K`) |
-| 9 | **[../DESIGN.md](../DESIGN.md)** | Referensi sistem desain visual **Eclipse** (palet ketat `#000000`/`#ffffff`/`#a1fea0`, tipografi, spacing, radius `25px`/`100px`) |
+| 1 | **[../README.md](../README.md)** | Gambaran umum, video demo, galeri screenshot Web & Mobile (Light/Dark), fitur utama, dan panduan mulai cepat |
+| 2 | **[DEPLOYMENT_VERCEL.md](./DEPLOYMENT_VERCEL.md)** | Panduan lengkap deploy 100% Vercel-native (Clerk, Supabase, Gemini AI, Webhook Telegram, & Vercel Cron) |
+| 3 | **[MODERN_WEB_STANDARDS.md](./MODERN_WEB_STANDARDS.md)** | Daftar implementasi standar web modern (native `<dialog>`, Dark Mode `light-dark()`, WCAG 2.2 AA, CSS Scroll-Driven Animations, PWA) |
+| 4 | **[PRD.md](./PRD.md)** | Visi produk, masalah pengguna, goals/non-goals, daftar lengkap modul fitur, user flows, dan roadmap |
+| 5 | **[SYSTEM_DESIGN.md](./SYSTEM_DESIGN.md)** | Arsitektur Next.js 16 + Clerk + Supabase + Telegram, ERD (14+ tabel), aturan akuntansi & analitik, serta RPC atomik |
+| 6 | **[API_DESIGN.md](./API_DESIGN.md)** | Kontrak HTTP Route Handlers, katalog Server Actions, daftar PostgreSQL RPC, dan perintah Bot Telegram |
+| 7 | **[SECURITY.md](./SECURITY.md)** | Threat model, matriks RLS per tabel, keamanan `SECURITY DEFINER` RPC, Storage privat, webhook secret, & hardening CSV |
+| 8 | **[UML_AND_DIAGRAMS.md](./UML_AND_DIAGRAMS.md)** | Use Case, Domain Class Diagram, Activity Diagrams, Sequence Diagrams, dan State Diagrams (Mermaid) |
+| 9 | **[PAGES_AND_UI_MAP.md](./PAGES_AND_UI_MAP.md)** | Sitemap lengkap halaman publik & privat, shell navigasi desktop/mobile, dan peta komponen UI |
+| 10 | **[CHARTS_AND_INTERACTIVITY.md](./CHARTS_AND_INTERACTIVITY.md)** | Katalog grafik interaktif (`recharts`) dan workspace modular ala Notion (`@dnd-kit`, drag/resize widget, Kanban Wishlist, `Ctrl+K`) |
+| 11 | **[N8N_WORKFLOWS.md](./N8N_WORKFLOWS.md)** | Blueprint opsional workflow n8n (`WF-1`–`WF-4`) bagi yang ingin memisahkan orkestrasi ke server n8n eksternal |
+| 12 | **[../DESIGN.md](../DESIGN.md)** | Referensi sistem desain dan tipografi |
 
-## Ringkasan Fase Implementasi
-- **Fase 1 (Core Tracking & Kalender):** Schema DB penuh + RPC + RLS, Multi-Akun (E-Wallet & Kartu Kredit), Transaksi/Transfer, Kategori Kustom, Budget Bulanan, Kalender + Grafik + Top Spending Driver, Privacy Mode.
-- **Fase 2 (Perencanaan & Kewajiban):** Dana Darurat, Goal Menabung, Wishlist, Dana Investasi, Utang/Piutang + Cicilan, Split Bill → Piutang, Recurring Bills, Export CSV.
-- **Fase 3 (AI & Otomasi n8n + Telegram):** Penautan Telegram `/link`, Foto Struk AI & Quick-Add (Web + Telegram via n8n + Gemini Flash), Cron Pengingat H-3 & Rekap Mingguan/Bulanan, Skor Kesehatan Keuangan 50/30/20.
+## Aset Media Dokumentasi
+
+- **Video Demo:** [media/dompetku-demo.mp4](./media/dompetku-demo.mp4)
+- **Screenshot Landing & Auth:** `docs/media/landing-hero-{dark,light}.png`, `docs/media/auth-desktop-{dark,light}.png`, `docs/media/auth-mobile-dark.png`
+- **28 Screenshot Aplikasi (Web & Mobile · Dark & Light):** `public/images/showcase/`

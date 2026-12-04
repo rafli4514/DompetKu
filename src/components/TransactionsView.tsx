@@ -9,7 +9,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  ExternalLink,
   FileImage,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -17,11 +19,15 @@ import {
   Split,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { toLocalDateKey } from "@/lib/analytics";
 import { formatShortDate } from "@/lib/format";
 import type { SplitShareInput, Transaction, TransactionType } from "@/types/finance";
 import { SmartAiInput } from "./SmartAiInput";
+import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
+import { FormModal } from "./FormModal";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -37,7 +43,7 @@ export function TransactionsView() {
     addSplitBill,
     editTransaction,
     removeTransaction,
-    openReceiptImage,
+    getReceiptImageUrl,
   } = useWorkspace();
 
   const activeAccounts = useMemo(
@@ -119,6 +125,54 @@ export function TransactionsView() {
 
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deletingTx, setDeletingTx] = useState<Transaction | null>(null);
+
+  // Receipt preview modal state
+  const [receiptModal, setReceiptModal] = useState<{
+    tx: Transaction;
+    url: string | null;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
+  const [receiptZoom, setReceiptZoom] = useState(false);
+  const receiptRequestIdRef = useRef(0);
+
+  const openReceiptModal = async (tx: Transaction) => {
+    if (!tx.receipt_path) return;
+    const reqId = ++receiptRequestIdRef.current;
+    setReceiptZoom(false);
+    setReceiptModal({ tx, url: null, loading: true, error: null });
+
+    const res = await getReceiptImageUrl(tx.receipt_path);
+    if (receiptRequestIdRef.current !== reqId) return;
+
+    if (!res.ok || !res.url) {
+      setReceiptModal({
+        tx,
+        url: null,
+        loading: false,
+        error: res.error ?? "Gagal memuat foto struk.",
+      });
+      return;
+    }
+
+    setReceiptModal({ tx, url: res.url, loading: false, error: null });
+  };
+
+  const closeReceiptModal = () => {
+    receiptRequestIdRef.current += 1;
+    setReceiptModal(null);
+    setReceiptZoom(false);
+  };
+
+  useEffect(() => {
+    if (!receiptModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeReceiptModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [receiptModal]);
 
   const accMap = useMemo(
     () => new Map(accounts.map((a) => [a.id, a.name])),
@@ -267,9 +321,7 @@ export function TransactionsView() {
     setPage(1);
   }
 
-  const resetForm = useCallback(() => {
-    setEditingId(null);
-    setShowForm(false);
+  const clearEntryFields = useCallback(() => {
     setIsSplitBill(false);
     setShares([{ name: "", amount: "", due: "" }]);
     setAmount("");
@@ -278,22 +330,23 @@ export function TransactionsView() {
     setFormError(null);
   }, []);
 
-  useEffect(() => {
-    if (!showForm) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        resetForm();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showForm, resetForm]);
+  const resetForm = useCallback(() => {
+    setEditingId(null);
+    setShowForm(false);
+    clearEntryFields();
+  }, [clearEntryFields]);
+
+  const openCreateForm = () => {
+    setEditingId(null);
+    clearEntryFields();
+    setShowForm(true);
+  };
 
   const activeSecondaryFilterCount =
     (filterAccount ? 1 : 0) + (filterCategory ? 1 : 0);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const saveTransaction = async (keepOpen: boolean) => {
+    if (submitting) return;
     setFormError(null);
     if (!numericTotal || numericTotal <= 0) {
       setFormError("Nominal harus lebih dari Rp 0.");
@@ -321,50 +374,72 @@ export function TransactionsView() {
       }
 
       setSubmitting(true);
-      const splitRes = await addSplitBill({
-        account_id: accountId,
-        category_id: categoryId || null,
-        total_amount: numericTotal,
-        merchant,
-        note,
-        occurred_at: occurredIso,
-        shares: validShares,
-      });
-      setSubmitting(false);
+      try {
+        const splitRes = await addSplitBill({
+          account_id: accountId,
+          category_id: categoryId || null,
+          total_amount: numericTotal,
+          merchant,
+          note,
+          occurred_at: occurredIso,
+          shares: validShares,
+        });
 
-      if (!splitRes.ok) {
-        setFormError(splitRes.error ?? "Gagal menyimpan split bill.");
-        return;
+        if (!splitRes.ok) {
+          setFormError(splitRes.error ?? "Gagal menyimpan split bill.");
+          return;
+        }
+
+        if (keepOpen) {
+          clearEntryFields();
+        } else {
+          resetForm();
+        }
+      } catch {
+        setFormError("Gagal menyimpan split bill. Periksa koneksi lalu coba lagi.");
+      } finally {
+        setSubmitting(false);
       }
-
-      resetForm();
       return;
     }
 
     setSubmitting(true);
-    const payload = {
-      type: txType,
-      account_id: accountId,
-      to_account_id: txType === "transfer" ? resolvedToAccountId : null,
-      category_id: txType === "transfer" ? null : categoryId || null,
-      amount: numericTotal,
-      merchant,
-      note,
-      occurred_at: occurredIso,
-    };
+    try {
+      const payload = {
+        type: txType,
+        account_id: accountId,
+        to_account_id: txType === "transfer" ? resolvedToAccountId : null,
+        category_id: txType === "transfer" ? null : categoryId || null,
+        amount: numericTotal,
+        merchant,
+        note,
+        occurred_at: occurredIso,
+      };
 
-    const res = editingId
-      ? await editTransaction({ id: editingId, ...payload })
-      : await addTransaction(payload);
+      const res = editingId
+        ? await editTransaction({ id: editingId, ...payload })
+        : await addTransaction(payload);
 
-    setSubmitting(false);
+      if (!res.ok) {
+        setFormError(res.error ?? "Gagal menyimpan transaksi.");
+        return;
+      }
 
-    if (!res.ok) {
-      setFormError(res.error ?? "Gagal menyimpan transaksi.");
-      return;
+      if (keepOpen && !editingId) {
+        clearEntryFields();
+      } else {
+        resetForm();
+      }
+    } catch {
+      setFormError("Gagal menyimpan transaksi. Periksa koneksi lalu coba lagi.");
+    } finally {
+      setSubmitting(false);
     }
+  };
 
-    resetForm();
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await saveTransaction(false);
   };
 
   const filteredSummary = useMemo(() => {
@@ -444,17 +519,11 @@ export function TransactionsView() {
           </a>
           <button
             type="button"
-            onClick={() => {
-              if (showForm && editingId) {
-                resetForm();
-              } else {
-                setShowForm((prev) => !prev);
-              }
-            }}
+            onClick={openCreateForm}
             className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
           >
-            {showForm ? <X size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.75} />}
-            {showForm ? "Tutup Form" : "Catat Transaksi"}
+            <Plus size={15} strokeWidth={1.75} />
+            Catat Transaksi
           </button>
         </div>
       </div>
@@ -495,42 +564,16 @@ export function TransactionsView() {
 
       <div className="space-y-6">
         {/* Bottom Sheet / Modal Entry & Edit Form */}
-        {showForm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={editingId ? "Ubah transaksi" : "Form transaksi baru"}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
-          onClick={resetForm}
+        <FormModal
+          open={showForm}
+          onClose={resetForm}
+          title={editingId ? "Ubah Transaksi" : "Catat Transaksi"}
+          subtitle={editingId ? "Perbarui nominal, akun, kategori, atau catatan." : "Catat pemasukan, pengeluaran, transfer, atau split bill."}
+          size="xl"
+          busy={submitting}
         >
-        <section
-          className="w-full sm:max-w-2xl rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-6 max-h-[92dvh] overflow-y-auto"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="flex justify-center pb-2 sm:hidden" aria-hidden="true">
-            <span className="h-1 w-10 rounded-full bg-ink-black/25" />
-          </div>
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-ink-black/20">
-            <div>
-              <p className="font-ui text-xs font-medium opacity-65">
-                {editingId ? "Mode edit transaksi" : "Catat mutasi baru"}
-              </p>
-              <h2 className="mt-0.5 font-display text-2xl font-bold tracking-tight">
-                {editingId ? "Ubah Transaksi" : "Form Transaksi"}
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={resetForm}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
-              aria-label="Tutup form"
-            >
-              <X size={16} strokeWidth={1.5} />
-            </button>
-          </div>
-
           {/* 3-Type Switch */}
-          <div className="mt-5 grid grid-cols-3 gap-2" role="group" aria-label="Jenis transaksi">
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Jenis transaksi">
             {(
               [
                 { id: "expense", label: "Keluar" },
@@ -783,25 +826,35 @@ export function TransactionsView() {
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-3.5 font-ui text-base font-bold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
-            >
-              {submitting
-                ? "Menyimpan..."
-                : editingId
-                  ? "Simpan Perubahan"
-                  : isSplitBill
-                    ? "Catat Split Bill & Piutang"
-                    : txType === "transfer"
-                      ? "Catat Transfer"
-                      : "Simpan Transaksi"}
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              {!editingId && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void saveTransaction(true)}
+                  className="sm:flex-1 rounded-[25px] border border-ink-black bg-paper-white px-5 py-3 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:bg-eclipse-green/40 disabled:opacity-60"
+                >
+                  Simpan &amp; Tambah Lagi
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={submitting}
+                className="sm:flex-1 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-3 font-ui text-base font-bold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000] disabled:opacity-60"
+              >
+                {submitting
+                  ? "Menyimpan..."
+                  : editingId
+                    ? "Simpan Perubahan"
+                    : isSplitBill
+                      ? "Catat Split Bill & Piutang"
+                      : txType === "transfer"
+                        ? "Catat Transfer"
+                        : "Simpan Transaksi"}
+              </button>
+            </div>
           </form>
-        </section>
-        </div>
-        )}
+        </FormModal>
 
         {/* Full-Width Filters & Ledger */}
         <section
@@ -809,11 +862,12 @@ export function TransactionsView() {
           className="rounded-[25px] border border-ink-black bg-paper-white p-4 sm:p-6 space-y-4 scroll-mt-6"
         >
           <div className="space-y-3 pb-4 border-b border-ink-black">
-            {/* Search Input with Clear Button */}
-            <div className="flex items-center gap-2.5 rounded-[25px] border border-ink-black px-3.5 sm:px-4 py-2">
-              <Search size={16} strokeWidth={1.5} className="shrink-0 opacity-75" />
+            {/* Semantic Search Input with Clear Button */}
+            <search className="flex items-center gap-2.5 rounded-[25px] border border-ink-black px-3.5 sm:px-4 py-2 focus-within:ring-2 focus-within:ring-ink-black">
+              <Search size={16} strokeWidth={1.5} className="shrink-0 opacity-75" aria-hidden="true" />
               <input
-                type="text"
+                type="search"
+                aria-label="Cari transaksi"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -832,10 +886,10 @@ export function TransactionsView() {
                   aria-label="Hapus pencarian"
                   className="compact-chip-btn inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-ink-black/40 hover:bg-eclipse-green cursor-pointer"
                 >
-                  <X size={12} strokeWidth={1.75} />
+                  <X size={12} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               )}
-            </div>
+            </search>
 
             {/* Quick Type Pill Rail + Mobile Collapsible Filter Trigger */}
             <div className="flex items-center justify-between gap-2">
@@ -1022,7 +1076,7 @@ export function TransactionsView() {
                         {tx.receipt_path && (
                           <button
                             type="button"
-                            onClick={() => void openReceiptImage(tx.receipt_path!)}
+                            onClick={() => void openReceiptModal(tx)}
                             title="Lihat foto struk"
                             aria-label="Lihat foto struk"
                             className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black bg-eclipse-green cursor-pointer"
@@ -1040,7 +1094,7 @@ export function TransactionsView() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void removeTransaction(tx.id)}
+                          onClick={() => setDeletingTx(tx)}
                           aria-label="Hapus transaksi"
                           className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
                         >
@@ -1143,6 +1197,137 @@ export function TransactionsView() {
           )}
         </section>
       </div>
+
+      {/* Confirm Delete Transaction Modal */}
+      <ConfirmDeleteModal
+        open={Boolean(deletingTx)}
+        onClose={() => setDeletingTx(null)}
+        onConfirm={async () => {
+          if (deletingTx) {
+            await removeTransaction(deletingTx.id);
+          }
+        }}
+        title="Hapus Transaksi?"
+        itemName={
+          deletingTx
+            ? `${deletingTx.merchant || (deletingTx.type === "transfer" ? "Transfer" : "Transaksi")} · ${formatMoney(deletingTx.amount)}`
+            : undefined
+        }
+        description="Saldo akun terkait akan otomatis dikembalikan seperti sebelum transaksi ini dicatat."
+        confirmLabel="Hapus Transaksi"
+      />
+
+      {/* Receipt Preview Modal */}
+      <FormModal
+        open={Boolean(receiptModal)}
+        onClose={closeReceiptModal}
+        title={receiptModal?.tx.merchant || "Lampiran Struk"}
+        subtitle={
+          receiptModal
+            ? `${formatShortDate(receiptModal.tx.occurred_at)} · ${
+                receiptModal.tx.type === "income"
+                  ? "+"
+                  : receiptModal.tx.type === "expense"
+                    ? "-"
+                    : ""
+              }${formatMoney(receiptModal.tx.amount)} · ${
+                accMap.get(receiptModal.tx.account_id) ?? "Akun"
+              }${
+                receiptModal.tx.category_id
+                  ? ` · ${catMap.get(receiptModal.tx.category_id) ?? ""}`
+                  : ""
+              }`
+            : undefined
+        }
+        size="lg"
+      >
+        {receiptModal && (
+          <div className="space-y-4">
+            <div className="rounded-[20px] border border-ink-black/15 bg-ink-black/5 p-3 sm:p-4 flex items-center justify-center max-h-[58dvh] overflow-auto">
+              {receiptModal.loading ? (
+                <div className="py-14 flex flex-col items-center gap-3 text-center">
+                  <Loader2 size={28} strokeWidth={1.6} className="animate-spin" />
+                  <p className="font-mono-label text-[11px] uppercase tracking-[0.16em] opacity-75">
+                    MEMUAT FOTO STRUK...
+                  </p>
+                </div>
+              ) : receiptModal.error || !receiptModal.url ? (
+                <div className="py-10 px-4 text-center space-y-3 max-w-sm">
+                  <p className="font-ui text-sm font-semibold">
+                    {receiptModal.error ?? "Foto struk tidak tersedia."}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void openReceiptModal(receiptModal.tx)}
+                    className="rounded-[25px] border border-ink-black bg-eclipse-green px-4 py-2 font-mono-label text-[11px] uppercase tracking-[0.12em] text-ink-black cursor-pointer"
+                  >
+                    COBA LAGI
+                  </button>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={receiptModal.url}
+                  alt={`Struk ${receiptModal.tx.merchant || "transaksi"}`}
+                  onClick={() => setReceiptZoom((prev) => !prev)}
+                  className={`rounded-[16px] border border-ink-black bg-paper-white transition-all cursor-zoom-in ${
+                    receiptZoom
+                      ? "w-full max-w-none cursor-zoom-out"
+                      : "max-h-[52dvh] w-auto max-w-full object-contain"
+                  }`}
+                />
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {receiptModal.url && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptZoom((prev) => !prev)}
+                      className="compact-chip-btn inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2 font-mono-label text-[10px] uppercase tracking-[0.12em] hover:bg-eclipse-green cursor-pointer"
+                    >
+                      {receiptZoom ? (
+                        <>
+                          <ZoomOut size={13} strokeWidth={1.6} aria-hidden="true" /> NORMAL
+                        </>
+                      ) : (
+                        <>
+                          <ZoomIn size={13} strokeWidth={1.6} aria-hidden="true" /> PERBESAR
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={receiptModal.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="compact-chip-btn inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2 font-mono-label text-[10px] uppercase tracking-[0.12em] hover:bg-eclipse-green"
+                    >
+                      <ExternalLink size={13} strokeWidth={1.6} aria-hidden="true" /> TAB BARU
+                    </a>
+                    <a
+                      href={receiptModal.url}
+                      download={`struk-${receiptModal.tx.id}.jpg`}
+                      className="compact-chip-btn inline-flex items-center gap-1.5 rounded-[25px] border border-ink-black bg-paper-white px-3.5 py-2 font-mono-label text-[10px] uppercase tracking-[0.12em] hover:bg-eclipse-green"
+                    >
+                      <Download size={13} strokeWidth={1.6} aria-hidden="true" /> UNDUH
+                    </a>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={closeReceiptModal}
+                className="compact-chip-btn rounded-[25px] border border-ink-black bg-ink-black px-4 py-2 font-mono-label text-[10px] uppercase tracking-[0.12em] text-paper-white hover:bg-eclipse-green hover:text-ink-black transition-colors cursor-pointer"
+              >
+                TUTUP
+              </button>
+            </div>
+          </div>
+        )}
+      </FormModal>
     </div>
   );
 }

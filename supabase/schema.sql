@@ -980,6 +980,45 @@ begin
 end;
 $$;
 
+create or replace function public.rpc_update_debt(
+  p_debt_id uuid,
+  p_counterparty text,
+  p_due_date date default null,
+  p_note text default ''
+)
+returns public.debts
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid text := public.clerk_user_id();
+  v_row public.debts;
+begin
+  if v_uid is null then
+    raise exception 'Unauthorized';
+  end if;
+
+  if trim(coalesce(p_counterparty, '')) = '' then
+    raise exception 'Nama pihak wajib diisi';
+  end if;
+
+  update public.debts
+  set
+    counterparty = trim(p_counterparty),
+    due_date = p_due_date,
+    note = coalesce(trim(p_note), '')
+  where id = p_debt_id and user_id = v_uid
+  returning * into v_row;
+
+  if not found then
+    raise exception 'Data utang/piutang tidak ditemukan';
+  end if;
+
+  return v_row;
+end;
+$$;
+
 create or replace function public.rpc_delete_debt(p_debt_id uuid)
 returns void
 language plpgsql
@@ -1543,6 +1582,34 @@ begin
   delete from public.profiles where id = v_uid;
 end;
 $$;
+
+-- ============================================================
+-- 5. SUPABASE REALTIME PUBLICATION (IDEMPOTENT)
+-- ============================================================
+
+do $$
+declare
+  v_table text;
+begin
+  foreach v_table in array array[
+    'transactions',
+    'accounts',
+    'recurring_rules',
+    'telegram_links',
+    'debts',
+    'goals',
+    'wishlist_items',
+    'categories'
+  ]
+  loop
+    begin
+      execute format('alter publication supabase_realtime add table public.%I', v_table);
+    exception
+      when duplicate_object then null;
+      when undefined_object then null;
+    end;
+  end loop;
+end $$;
 
 -- Refresh PostgREST schema cache so new RPCs are immediately callable
 notify pgrst, 'reload schema';

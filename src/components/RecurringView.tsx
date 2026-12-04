@@ -1,13 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Play, Plus, Repeat, Trash2, X } from "lucide-react";
+import { Pencil, Play, Plus, Repeat, Trash2 } from "lucide-react";
 import { formatShortDate } from "@/lib/format";
 import {
   FREQUENCY_LABELS,
   type RecurringFrequency,
+  type RecurringRule,
   type TransactionType,
 } from "@/types/finance";
+import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
+import { FormModal } from "./FormModal";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -18,6 +21,7 @@ export function RecurringView() {
     recurringRules,
     formatMoney,
     addRecurringRule,
+    editRecurringRule,
     toggleRecurringRule,
     executeRecurringNow,
     removeRecurringRule,
@@ -29,6 +33,7 @@ export function RecurringView() {
   );
 
   const [showForm, setShowForm] = useState(false);
+  const [editingRule, setEditingRule] = useState<RecurringRule | null>(null);
   const [title, setTitle] = useState("");
   const [type, setType] = useState<TransactionType>("expense");
   const [accountId, setAccountId] = useState(activeAccounts[0]?.id ?? "");
@@ -41,40 +46,135 @@ export function RecurringView() {
     new Date().toISOString().slice(0, 10)
   );
   const [autoCreate, setAutoCreate] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [deletingRule, setDeletingRule] = useState<RecurringRule | null>(null);
 
   const accMap = useMemo(
     () => new Map(accounts.map((a) => [a.id, a.name])),
     [accounts]
   );
 
+  const accountOptions = useMemo(() => {
+    if (!accountId || activeAccounts.some((a) => a.id === accountId)) {
+      return activeAccounts;
+    }
+    const existing = accounts.find((a) => a.id === accountId);
+    return existing ? [existing, ...activeAccounts] : activeAccounts;
+  }, [accounts, activeAccounts, accountId]);
+
   const matchingCats = useMemo(
     () => categories.filter((c) => c.type === (type === "income" ? "income" : "expense")),
     [categories, type]
   );
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openAddForm = () => {
+    setEditingRule(null);
+    setTitle("");
+    setType("expense");
+    setAccountId(activeAccounts[0]?.id ?? "");
+    setCategoryId(categories.find((c) => c.type === "expense")?.id ?? "");
+    setAmount("");
+    setFrequency("monthly");
+    setNextRunDate(new Date().toISOString().slice(0, 10));
+    setAutoCreate(true);
+    setFormError(null);
+    setShowForm(true);
+  };
+
+  const openEditForm = (rule: RecurringRule) => {
+    setEditingRule(rule);
+    setTitle(rule.title);
+    setType(rule.type);
+    setAccountId(rule.account_id);
+    setCategoryId(
+      rule.category_id ??
+        categories.find(
+          (c) => c.type === (rule.type === "income" ? "income" : "expense")
+        )?.id ??
+        ""
+    );
+    setAmount(String(Math.round(rule.amount)));
+    setFrequency(rule.frequency);
+    setNextRunDate(rule.next_run_date.slice(0, 10));
+    setAutoCreate(rule.auto_create);
+    setFormError(null);
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
+    if (submitting) return;
+    setShowForm(false);
+    setEditingRule(null);
+    setFormError(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setFormError(null);
+    const cleanTitle = title.trim();
     const num = Math.round(Number(amount.replace(/[^\d]/g, "")));
-    if (!title.trim() || num <= 0 || !accountId) return;
+    if (!cleanTitle) {
+      setFormError("Nama jadwal wajib diisi.");
+      return;
+    }
+    if (num <= 0) {
+      setFormError("Nominal harus lebih dari Rp 0.");
+      return;
+    }
+    if (!accountId) {
+      setFormError("Pilih akun terlebih dahulu.");
+      return;
+    }
 
     const dayNum = Number(nextRunDate.slice(8, 10)) || 1;
-    const res = await addRecurringRule({
-      title,
-      type,
-      account_id: accountId,
-      to_account_id: null,
-      category_id: type === "transfer" ? null : categoryId || null,
-      amount: num,
-      frequency,
-      day_of_month: frequency === "monthly" ? dayNum : null,
-      next_run_date: nextRunDate,
-      auto_create: autoCreate,
-    });
+    setSubmitting(true);
+    try {
+      const res = editingRule
+        ? await editRecurringRule({
+            id: editingRule.id,
+            title: cleanTitle,
+            type,
+            account_id: accountId,
+            to_account_id:
+              type === "transfer" ? (editingRule.to_account_id ?? null) : null,
+            category_id: type === "transfer" ? null : categoryId || null,
+            amount: num,
+            frequency,
+            day_of_month: frequency === "monthly" ? dayNum : null,
+            next_run_date: nextRunDate,
+            auto_create: autoCreate,
+          })
+        : await addRecurringRule({
+            title: cleanTitle,
+            type,
+            account_id: accountId,
+            to_account_id: null,
+            category_id: type === "transfer" ? null : categoryId || null,
+            amount: num,
+            frequency,
+            day_of_month: frequency === "monthly" ? dayNum : null,
+            next_run_date: nextRunDate,
+            auto_create: autoCreate,
+          });
 
-    if (res.ok) {
+      if (!res.ok) {
+        setFormError(
+          res.error ??
+            (editingRule ? "Gagal memperbarui jadwal." : "Gagal menyimpan jadwal.")
+        );
+        return;
+      }
+
       setTitle("");
       setAmount("");
+      setEditingRule(null);
       setShowForm(false);
+    } catch {
+      setFormError("Terjadi gangguan jaringan. Coba lagi.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -113,11 +213,11 @@ export function RecurringView() {
 
         <button
           type="button"
-          onClick={() => setShowForm((prev) => !prev)}
+          onClick={openAddForm}
           className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
         >
-          {showForm ? <X size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.75} />}
-          {showForm ? "Tutup Form" : "Tambah Jadwal"}
+          <Plus size={15} strokeWidth={1.75} />
+          Tambah Jadwal
         </button>
       </div>
 
@@ -149,151 +249,217 @@ export function RecurringView() {
         </div>
       </section>
 
-      {/* On-Demand Add Recurring Form */}
-      {showForm && (
-      <form
-        onSubmit={handleCreate}
-        className="rounded-[25px] border-2 border-ink-black bg-paper-white p-5 sm:p-6 space-y-4"
+      {/* Add & Edit Recurring Rule Modal */}
+      <FormModal
+        open={showForm}
+        onClose={closeForm}
+        title={editingRule ? "Edit Jadwal Rutin" : "Tambah Jadwal Rutin"}
+        subtitle={
+          editingRule ? "Ubah jadwal transaksi rutin" : "Kos, listrik, langganan, gaji"
+        }
+        size="lg"
+        busy={submitting}
       >
-        <p className="font-ui text-sm font-semibold">
-          Tambah jadwal rutin (kos, listrik, langganan, gaji)
-        </p>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && (
+            <div className="rounded-[20px] border-2 border-dashed border-ink-black p-3 font-ui text-sm font-bold">
+              {formError}
+            </div>
+          )}
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Nama Jadwal
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: Netflix & Spotify"
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="rec-title"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Nama Jadwal
+              </label>
+              <input
+                id="rec-title"
+                type="text"
+                required
+                autoFocus
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Contoh: Netflix & Spotify"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-type"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Jenis
+              </label>
+              <select
+                id="rec-type"
+                value={type}
+                onChange={(e) => {
+                  const next = e.target.value as TransactionType;
+                  setType(next);
+                  if (next === "transfer") {
+                    setCategoryId("");
+                  } else {
+                    const c = categories.find(
+                      (cat) => cat.type === (next === "income" ? "income" : "expense")
+                    );
+                    setCategoryId(c?.id ?? "");
+                  }
+                }}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+              >
+                <option value="expense">Pengeluaran Rutin</option>
+                <option value="income">Pemasukan Rutin</option>
+                {type === "transfer" && <option value="transfer">Transfer Rutin</option>}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-amount"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Nominal (IDR)
+              </label>
+              <RupiahInput
+                id="rec-amount"
+                required
+                value={amount}
+                onValueChange={setAmount}
+                placeholder="186.000"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-account"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Akun
+              </label>
+              <select
+                id="rec-account"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+              >
+                {accountOptions.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.is_archived ? " (Diarsipkan)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-category"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Kategori
+              </label>
+              <select
+                id="rec-category"
+                disabled={type === "transfer"}
+                value={type === "transfer" ? "" : categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base disabled:opacity-40"
+              >
+                {type === "transfer" ? (
+                  <option value="">Tanpa kategori</option>
+                ) : (
+                  matchingCats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-freq"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Frekuensi
+              </label>
+              <select
+                id="rec-freq"
+                value={frequency}
+                onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+              >
+                <option value="monthly">Bulanan</option>
+                <option value="weekly">Mingguan</option>
+                <option value="daily">Harian</option>
+                <option value="yearly">Tahunan</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-next-date"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Tanggal Eksekusi Berikutnya
+              </label>
+              <input
+                id="rec-next-date"
+                type="date"
+                required
+                value={nextRunDate}
+                onChange={(e) => setNextRunDate(e.target.value)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Jenis
-            </label>
-            <select
-              value={type}
-              onChange={(e) => {
-                const next = e.target.value as TransactionType;
-                setType(next);
-                const c = categories.find(
-                  (cat) => cat.type === (next === "income" ? "income" : "expense")
-                );
-                setCategoryId(c?.id ?? "");
-              }}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-            >
-              <option value="expense">Pengeluaran Rutin</option>
-              <option value="income">Pemasukan Rutin</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Nominal (IDR)
-            </label>
-            <RupiahInput
-              required
-              value={amount}
-              onValueChange={setAmount}
-              placeholder="186.000"
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base font-bold"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-4 items-end">
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Akun
-            </label>
-            <select
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-            >
-              {activeAccounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Kategori
-            </label>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-            >
-              {matchingCats.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Frekuensi
-            </label>
-            <select
-              value={frequency}
-              onChange={(e) => setFrequency(e.target.value as RecurringFrequency)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-            >
-              <option value="monthly">Bulanan</option>
-              <option value="weekly">Mingguan</option>
-              <option value="daily">Harian</option>
-              <option value="yearly">Tahunan</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-ui text-xs font-medium opacity-75">
-              Tanggal Eksekusi Berikutnya
-            </label>
-            <input
-              type="date"
-              required
-              value={nextRunDate}
-              onChange={(e) => setNextRunDate(e.target.value)}
-              className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2">
-          <label className="flex items-start gap-2.5 font-ui text-sm sm:text-base cursor-pointer">
+          <label className="flex items-start gap-2.5 font-ui text-sm sm:text-base cursor-pointer pt-1">
             <input
               type="checkbox"
               checked={autoCreate}
               onChange={(e) => setAutoCreate(e.target.checked)}
               className="mt-1 h-4 w-4 shrink-0 accent-ink-black"
             />
-            <span>Otomatis catat oleh Cron n8n saat jatuh tempo (jika mati, kirim tombol konfirmasi ke Telegram)</span>
+            <span>
+              Otomatis catat oleh Cron otomatis saat jatuh tempo (jika mati, kirim tombol konfirmasi ke Telegram)
+            </span>
           </label>
 
-          <button
-            type="submit"
-            className="inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold cursor-pointer"
-          >
-            <Plus size={16} strokeWidth={1.75} /> Simpan Jadwal
-          </button>
-        </div>
-      </form>
-      )}
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={closeForm}
+              disabled={submitting}
+              className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-2 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer disabled:opacity-50"
+            >
+              {editingRule ? (
+                <Pencil size={15} strokeWidth={1.75} />
+              ) : (
+                <Plus size={16} strokeWidth={1.75} />
+              )}
+              {submitting
+                ? "Menyimpan..."
+                : editingRule
+                  ? "Simpan Perubahan"
+                  : "Simpan Jadwal"}
+            </button>
+          </div>
+        </form>
+      </FormModal>
 
       {/* Rules List */}
       {recurringRules.length === 0 ? (
@@ -317,14 +483,26 @@ export function RecurringView() {
                   <span className="rounded-[25px] border border-ink-black bg-eclipse-green px-3 py-0.5 font-ui text-[11px] font-medium">
                     {FREQUENCY_LABELS[rule.frequency]}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void removeRecurringRule(rule.id)}
-                    aria-label={`Hapus ${rule.title}`}
-                    className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-eclipse-green cursor-pointer"
-                  >
-                    <Trash2 size={14} strokeWidth={1.5} />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditForm(rule)}
+                      aria-label={`Edit ${rule.title}`}
+                      title={`Edit ${rule.title}`}
+                      className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-eclipse-green cursor-pointer"
+                    >
+                      <Pencil size={14} strokeWidth={1.5} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingRule(rule)}
+                      aria-label={`Hapus ${rule.title}`}
+                      title={`Hapus ${rule.title}`}
+                      className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-eclipse-green cursor-pointer"
+                    >
+                      <Trash2 size={14} strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
 
                 <h3 className="mt-2.5 font-ui text-2xl font-bold leading-snug break-words">
@@ -381,6 +559,24 @@ export function RecurringView() {
           ))}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(deletingRule)}
+        onClose={() => setDeletingRule(null)}
+        onConfirm={async () => {
+          if (deletingRule) {
+            await removeRecurringRule(deletingRule.id);
+          }
+        }}
+        title="Hapus Jadwal Rutin?"
+        itemName={
+          deletingRule
+            ? `${deletingRule.title} · ${formatMoney(deletingRule.amount)}`
+            : undefined
+        }
+        description="Jadwal transaksi otomatis ini akan dihapus. Transaksi yang sudah pernah tercatat tidak ikut terhapus."
+        confirmLabel="Hapus Jadwal"
+      />
     </div>
   );
 }

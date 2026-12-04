@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { computeMonthlyAnalytics, toLocalDateKey } from "@/lib/analytics";
 import {
   BUDGET_GROUP_LABELS,
   type BudgetGroup,
+  type Category,
   type CategoryType,
 } from "@/types/finance";
 import { DynamicExpenseByCategoryBarChart } from "./DynamicCharts";
+import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
+import { FormModal } from "./FormModal";
 import { RupiahInput } from "./RupiahInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -24,6 +27,7 @@ export function BudgetsView() {
     saveBudget,
     removeBudget,
     addCategory,
+    editCategory,
     removeCategory,
   } = useWorkspace();
 
@@ -80,19 +84,18 @@ export function BudgetsView() {
     : (expenseCategories[0]?.id ?? "");
 
   // Category form state
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [catName, setCatName] = useState("");
   const [catType, setCatType] = useState<CategoryType>("expense");
   const [catGroup, setCatGroup] = useState<BudgetGroup>("wants");
   const [catError, setCatError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!showForm) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowForm(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showForm]);
+  const [catSubmitting, setCatSubmitting] = useState(false);
+  const [budgetSubmitting, setBudgetSubmitting] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: "budget"; id: string; label: string }
+    | { kind: "category"; id: string; label: string }
+    | null
+  >(null);
 
   const totalBudgetLimit = monthBudgets.reduce((acc, b) => acc + b.limit_amount, 0);
   const totalBudgetSpent = monthBudgets.reduce(
@@ -104,41 +107,86 @@ export function BudgetsView() {
       ? Math.round((totalBudgetSpent / totalBudgetLimit) * 100)
       : 0;
 
+  const closeForm = () => {
+    if (catSubmitting || budgetSubmitting) return;
+    setShowForm(false);
+    setEditingCategory(null);
+    setCatError(null);
+  };
+
   const openEditBudget = (categoryId: string, currentLimit: number) => {
+    setEditingCategory(null);
     setBudgetCatId(categoryId);
     setBudgetLimit(String(currentLimit));
     setTab("budgets");
     setShowForm(true);
   };
 
-  const handleSaveBudget = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const limitNum = Math.round(Number(budgetLimit.replace(/[^\d]/g, "")));
-    if (!resolvedBudgetCatId || limitNum <= 0) return;
-    await saveBudget({
-      category_id: resolvedBudgetCatId,
-      period_month: periodFirst,
-      limit_amount: limitNum,
-    });
-    setBudgetLimit("");
-    setShowForm(false);
+  const openEditCategory = (cat: Category) => {
+    setEditingCategory(cat);
+    setCatName(cat.name);
+    setCatType(cat.type);
+    setCatGroup(cat.budget_group ?? "wants");
+    setCatError(null);
+    setTab("categories");
+    setShowForm(true);
   };
 
-  const handleAddCategory = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSaveBudget = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setCatError(null);
-    if (!catName.trim()) return;
-    const res = await addCategory({
-      name: catName,
-      type: catType,
-      budget_group: catType === "expense" ? catGroup : null,
-    });
-    if (!res.ok) {
-      setCatError(res.error ?? "Gagal membuat kategori.");
-      return;
+    if (budgetSubmitting) return;
+    const limitNum = Math.round(Number(budgetLimit.replace(/[^\d]/g, "")));
+    if (!resolvedBudgetCatId || limitNum <= 0) return;
+    setBudgetSubmitting(true);
+    try {
+      await saveBudget({
+        category_id: resolvedBudgetCatId,
+        period_month: periodFirst,
+        limit_amount: limitNum,
+      });
+      setBudgetLimit("");
+      setShowForm(false);
+    } finally {
+      setBudgetSubmitting(false);
     }
-    setCatName("");
-    setShowForm(false);
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (catSubmitting) return;
+    setCatError(null);
+    const cleanName = catName.trim();
+    if (!cleanName) return;
+
+    setCatSubmitting(true);
+    try {
+      const res = editingCategory
+        ? await editCategory({
+            id: editingCategory.id,
+            name: cleanName,
+            budget_group: editingCategory.type === "expense" ? catGroup : null,
+          })
+        : await addCategory({
+            name: cleanName,
+            type: catType,
+            budget_group: catType === "expense" ? catGroup : null,
+          });
+
+      if (!res.ok) {
+        setCatError(
+          res.error ??
+            (editingCategory ? "Gagal memperbarui kategori." : "Gagal membuat kategori.")
+        );
+        return;
+      }
+      setCatName("");
+      setEditingCategory(null);
+      setShowForm(false);
+    } catch {
+      setCatError("Terjadi gangguan jaringan. Coba lagi.");
+    } finally {
+      setCatSubmitting(false);
+    }
   };
 
   return (
@@ -157,20 +205,18 @@ export function BudgetsView() {
         <button
           type="button"
           onClick={() => {
-            if (!showForm) {
-              setBudgetLimit("");
-              setCatError(null);
-            }
-            setShowForm((prev) => !prev);
+            setEditingCategory(null);
+            setBudgetLimit("");
+            setCatName("");
+            setCatType("expense");
+            setCatGroup("wants");
+            setCatError(null);
+            setShowForm(true);
           }}
           className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer hover:shadow-[inset_0_0_0_1px_#000000]"
         >
-          {showForm ? <X size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.75} />}
-          {showForm
-            ? "Tutup Form"
-            : tab === "budgets"
-              ? "Atur Budget"
-              : "Tambah Kategori"}
+          <Plus size={15} strokeWidth={1.75} />
+          {tab === "budgets" ? "Atur Budget" : "Tambah Kategori"}
         </button>
       </div>
 
@@ -182,7 +228,7 @@ export function BudgetsView() {
           aria-selected={tab === "budgets"}
           onClick={() => {
             setTab("budgets");
-            setShowForm(false);
+            closeForm();
           }}
           className={`rounded-[25px] border border-ink-black px-3 sm:px-4 py-2 font-ui text-xs font-medium cursor-pointer transition-colors ${
             tab === "budgets"
@@ -198,7 +244,7 @@ export function BudgetsView() {
           aria-selected={tab === "categories"}
           onClick={() => {
             setTab("categories");
-            setShowForm(false);
+            closeForm();
           }}
           className={`rounded-[25px] border border-ink-black px-3 sm:px-4 py-2 font-ui text-xs font-medium cursor-pointer transition-colors ${
             tab === "categories"
@@ -318,7 +364,13 @@ export function BudgetsView() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void removeBudget(b.id)}
+                          onClick={() =>
+                            setPendingDelete({
+                              kind: "budget",
+                              id: b.id,
+                              label: `Budget ${cat?.name ?? "Kategori"} (${formatMoney(b.limit_amount)})`,
+                            })
+                          }
                           aria-label={`Hapus budget ${cat?.name ?? ""}`}
                           title="Hapus budget"
                           className="compact-chip-btn inline-flex h-8 w-8 items-center justify-center rounded-[25px] border border-ink-black hover:bg-ink-black hover:text-paper-white cursor-pointer"
@@ -410,14 +462,32 @@ export function BudgetsView() {
                         {c.budget_group ?? "wants"}
                       </span>
                       {!c.is_default && (
-                        <button
-                          type="button"
-                          onClick={() => void removeCategory(c.id)}
-                          aria-label={`Hapus kategori ${c.name}`}
-                          className="hover:bg-eclipse-green rounded-full p-0.5 cursor-pointer"
-                        >
-                          <Trash2 size={12} strokeWidth={1.5} />
-                        </button>
+                        <span className="inline-flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditCategory(c)}
+                            aria-label={`Edit kategori ${c.name}`}
+                            title={`Edit kategori ${c.name}`}
+                            className="hover:bg-eclipse-green rounded-full p-1 cursor-pointer"
+                          >
+                            <Pencil size={12} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: "category",
+                                id: c.id,
+                                label: c.name,
+                              })
+                            }
+                            aria-label={`Hapus kategori ${c.name}`}
+                            title={`Hapus kategori ${c.name}`}
+                            className="hover:bg-eclipse-green rounded-full p-1 cursor-pointer"
+                          >
+                            <Trash2 size={12} strokeWidth={1.5} />
+                          </button>
+                        </span>
                       )}
                     </span>
                   ))}
@@ -438,14 +508,32 @@ export function BudgetsView() {
                     >
                       <strong>{c.name}</strong>
                       {!c.is_default && (
-                        <button
-                          type="button"
-                          onClick={() => void removeCategory(c.id)}
-                          aria-label={`Hapus kategori ${c.name}`}
-                          className="hover:bg-paper-white rounded-full p-0.5 cursor-pointer"
-                        >
-                          <Trash2 size={12} strokeWidth={1.5} />
-                        </button>
+                        <span className="inline-flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditCategory(c)}
+                            aria-label={`Edit kategori ${c.name}`}
+                            title={`Edit kategori ${c.name}`}
+                            className="hover:bg-paper-white rounded-full p-1 cursor-pointer"
+                          >
+                            <Pencil size={12} strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                kind: "category",
+                                id: c.id,
+                                label: c.name,
+                              })
+                            }
+                            aria-label={`Hapus kategori ${c.name}`}
+                            title={`Hapus kategori ${c.name}`}
+                            className="hover:bg-paper-white rounded-full p-1 cursor-pointer"
+                          >
+                            <Trash2 size={12} strokeWidth={1.5} />
+                          </button>
+                        </span>
                       )}
                     </span>
                   ))}
@@ -455,174 +543,201 @@ export function BudgetsView() {
         </div>
       )}
 
-      {/* Mobile Bottom Sheet / Desktop Modal for Budget & Category Forms */}
-      {showForm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={tab === "budgets" ? "Atur batas anggaran" : "Tambah kategori baru"}
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
-          onClick={() => setShowForm(false)}
-        >
-          <div
-            className="w-full sm:max-w-lg rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white text-ink-black max-h-[88dvh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-              <span className="h-1 w-10 rounded-full bg-ink-black/25" />
+      {/* Budget & Category Modal */}
+      <FormModal
+        open={showForm}
+        onClose={closeForm}
+        title={
+          tab === "budgets"
+            ? "Atur Batas Budget"
+            : editingCategory
+              ? "Edit Kategori"
+              : "Tambah Kategori"
+        }
+        subtitle={
+          tab === "budgets"
+            ? `Periode ${activeMonth}`
+            : editingCategory
+              ? editingCategory.type === "expense"
+                ? "Kategori pengeluaran"
+                : "Kategori pemasukan"
+              : "Master kategori"
+        }
+        size="md"
+        busy={catSubmitting || budgetSubmitting}
+      >
+        {tab === "budgets" ? (
+          <form onSubmit={handleSaveBudget} className="space-y-4">
+            <div>
+              <label
+                htmlFor="b-cat"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Kategori Pengeluaran
+              </label>
+              <select
+                id="b-cat"
+                value={resolvedBudgetCatId}
+                onChange={(e) => setBudgetCatId(e.target.value)}
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
+              >
+                {expenseCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.budget_group ? BUDGET_GROUP_LABELS[c.budget_group] : "Wants"})
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-3 border-b border-ink-black/20">
-              <div>
-                <p className="font-ui text-xs opacity-65">
-                  {tab === "budgets" ? `Periode ${activeMonth}` : "Master kategori"}
-                </p>
-                <h2 className="mt-0.5 font-display text-xl font-bold tracking-tight">
-                  {tab === "budgets" ? "Atur Batas Budget" : "Tambah Kategori"}
-                </h2>
-              </div>
+            <div>
+              <label
+                htmlFor="b-limit"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Batas Bulanan (IDR)
+              </label>
+              <RupiahInput
+                id="b-limit"
+                required
+                autoFocus
+                value={budgetLimit}
+                onValueChange={setBudgetLimit}
+                placeholder="Contoh: 1.500.000"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-xl font-bold"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
-                aria-label="Tutup form"
-                className="compact-chip-btn inline-flex h-9 w-9 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
+                onClick={closeForm}
+                disabled={budgetSubmitting}
+                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
               >
-                <X size={16} strokeWidth={1.75} />
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={budgetSubmitting}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer disabled:opacity-50"
+              >
+                <Plus size={15} strokeWidth={1.75} />
+                {budgetSubmitting ? "Menyimpan..." : "Simpan Budget"}
               </button>
             </div>
-
-            {tab === "budgets" ? (
-              <form
-                onSubmit={handleSaveBudget}
-                className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto"
-              >
-                <div>
-                  <label
-                    htmlFor="b-cat"
-                    className="block font-ui text-xs font-medium opacity-75"
-                  >
-                    Kategori Pengeluaran
-                  </label>
-                  <select
-                    id="b-cat"
-                    value={resolvedBudgetCatId}
-                    onChange={(e) => setBudgetCatId(e.target.value)}
-                    className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-                  >
-                    {expenseCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.budget_group ? BUDGET_GROUP_LABELS[c.budget_group] : "Wants"})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="b-limit"
-                    className="block font-ui text-xs font-medium opacity-75"
-                  >
-                    Batas Bulanan (IDR)
-                  </label>
-                  <RupiahInput
-                    id="b-limit"
-                    required
-                    autoFocus
-                    value={budgetLimit}
-                    onValueChange={setBudgetLimit}
-                    placeholder="Contoh: 1.500.000"
-                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-xl font-bold"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-3 font-ui text-base font-bold text-ink-black cursor-pointer"
-                >
-                  <Plus size={15} strokeWidth={1.75} /> Simpan Budget
-                </button>
-              </form>
-            ) : (
-              <form
-                onSubmit={handleAddCategory}
-                className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto"
-              >
-                {catError && (
-                  <div className="rounded-[20px] border-2 border-dashed border-ink-black p-3 font-ui text-sm font-bold">
-                    {catError}
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="new-cat-name"
-                    className="block font-ui text-xs font-medium opacity-75"
-                  >
-                    Nama Kategori
-                  </label>
-                  <input
-                    id="new-cat-name"
-                    type="text"
-                    required
-                    autoFocus
-                    value={catName}
-                    onChange={(e) => setCatName(e.target.value)}
-                    placeholder="Contoh: Kopi & Nongkrong"
-                    className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="new-cat-type"
-                      className="block font-ui text-xs font-medium opacity-75"
-                    >
-                      Tipe
-                    </label>
-                    <select
-                      id="new-cat-type"
-                      value={catType}
-                      onChange={(e) => setCatType(e.target.value as CategoryType)}
-                      className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base"
-                    >
-                      <option value="expense">Pengeluaran</option>
-                      <option value="income">Pemasukan</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="new-cat-group"
-                      className="block font-ui text-xs font-medium opacity-75"
-                    >
-                      Grup 50/30/20
-                    </label>
-                    <select
-                      id="new-cat-group"
-                      disabled={catType === "income"}
-                      value={catGroup}
-                      onChange={(e) => setCatGroup(e.target.value as BudgetGroup)}
-                      className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base disabled:opacity-40"
-                    >
-                      <option value="needs">Kebutuhan (Needs)</option>
-                      <option value="wants">Keinginan (Wants)</option>
-                      <option value="savings">Tabungan &amp; Investasi</option>
-                    </select>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full rounded-[25px] border border-ink-black bg-eclipse-green px-5 py-3 font-ui text-base font-bold text-ink-black cursor-pointer"
-                >
-                  Simpan Kategori
-                </button>
-              </form>
+          </form>
+        ) : (
+          <form onSubmit={handleSaveCategory} className="space-y-4">
+            {catError && (
+              <div className="rounded-[20px] border-2 border-dashed border-ink-black p-3 font-ui text-sm font-bold">
+                {catError}
+              </div>
             )}
-          </div>
-        </div>
-      )}
+
+            <div>
+              <label
+                htmlFor="new-cat-name"
+                className="block font-ui text-xs font-medium opacity-75"
+              >
+                Nama Kategori
+              </label>
+              <input
+                id="new-cat-name"
+                type="text"
+                required
+                autoFocus
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="Contoh: Kopi & Nongkrong"
+                className="mt-1.5 w-full rounded-[25px] border border-ink-black px-4 py-2.5 font-ui text-base"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="new-cat-type"
+                  className="block font-ui text-xs font-medium opacity-75"
+                >
+                  Tipe
+                </label>
+                <select
+                  id="new-cat-type"
+                  disabled={Boolean(editingCategory)}
+                  value={catType}
+                  onChange={(e) => setCatType(e.target.value as CategoryType)}
+                  className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base disabled:opacity-40"
+                >
+                  <option value="expense">Pengeluaran</option>
+                  <option value="income">Pemasukan</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-cat-group"
+                  className="block font-ui text-xs font-medium opacity-75"
+                >
+                  Grup 50/30/20
+                </label>
+                <select
+                  id="new-cat-group"
+                  disabled={catType === "income"}
+                  value={catGroup}
+                  onChange={(e) => setCatGroup(e.target.value as BudgetGroup)}
+                  className="mt-1.5 w-full rounded-[25px] border border-ink-black bg-paper-white px-4 py-2.5 font-ui text-base disabled:opacity-40"
+                >
+                  <option value="needs">Kebutuhan (Needs)</option>
+                  <option value="wants">Keinginan (Wants)</option>
+                  <option value="savings">Tabungan &amp; Investasi</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={catSubmitting}
+                className="rounded-[25px] border border-ink-black bg-paper-white px-5 py-2.5 font-ui text-sm font-medium cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={catSubmitting}
+                className="rounded-[25px] border border-ink-black bg-eclipse-green px-6 py-2.5 font-ui text-sm font-semibold text-ink-black cursor-pointer disabled:opacity-50"
+              >
+                {catSubmitting
+                  ? "Menyimpan..."
+                  : editingCategory
+                    ? "Simpan Perubahan"
+                    : "Simpan Kategori"}
+              </button>
+            </div>
+          </form>
+        )}
+      </FormModal>
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === "budget") {
+            await removeBudget(pendingDelete.id);
+          } else {
+            await removeCategory(pendingDelete.id);
+          }
+        }}
+        title={pendingDelete?.kind === "budget" ? "Hapus Batas Budget?" : "Hapus Kategori?"}
+        itemName={pendingDelete?.label}
+        description={
+          pendingDelete?.kind === "budget"
+            ? "Batas anggaran bulan ini akan dihapus. Riwayat transaksimu tidak ikut terhapus."
+            : "Kategori custom ini akan dihapus dari daftar kategori. Transaksi lama tetap aman."
+        }
+      />
     </div>
   );
 }

@@ -57,6 +57,7 @@ import {
   DynamicExpenseByCategoryBarChart,
   DynamicIncomeExpenseBreakdownChart,
 } from "./DynamicCharts";
+import { FormModal } from "./FormModal";
 import { SmartAiInput } from "./SmartAiInput";
 import { useWorkspace } from "./WorkspaceProvider";
 
@@ -992,67 +993,42 @@ export function DashboardCanvas() {
       </DndContext>
 
       {/* Widget Catalog Modal */}
-      {catalogOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Katalog Widget Dashboard"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink-black/60 p-0 sm:p-4"
-          onClick={() => setCatalogOpen(false)}
-        >
-          <div
-            className="w-full sm:max-w-2xl rounded-t-[25px] sm:rounded-[25px] border-t-2 sm:border-2 border-ink-black bg-paper-white p-5 sm:p-7 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:pb-7 max-h-[86dvh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 pb-4 border-b border-ink-black">
-              <div className="min-w-0">
-                <p className="font-ui text-xs font-medium opacity-65">
-                  Katalog blok modular
-                </p>
-                <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight">
-                  Pilih Widget Dashboard
-                </h2>
-              </div>
+      <FormModal
+        open={catalogOpen}
+        onClose={() => setCatalogOpen(false)}
+        title="Pilih Widget Dashboard"
+        subtitle="Katalog blok modular — aktifkan atau sembunyikan sesuai kebutuhanmu."
+        size="xl"
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {WIDGET_CATALOG.map((meta) => {
+            const current = dashboardLayout.widgets.find((w) => w.id === meta.id);
+            const isVisible = current?.visible ?? false;
+            return (
               <button
+                key={meta.id}
                 type="button"
-                onClick={() => setCatalogOpen(false)}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-[25px] border border-ink-black hover:bg-eclipse-green cursor-pointer"
+                onClick={() => toggleWidgetVisibility(meta.id)}
+                aria-pressed={isVisible}
+                className={`rounded-[25px] border border-ink-black p-4 text-left transition-colors cursor-pointer ${
+                  isVisible ? "bg-eclipse-green" : "bg-paper-white hover:bg-eclipse-green/30"
+                }`}
               >
-                <X size={18} strokeWidth={1.5} />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-ui text-xs font-medium opacity-75">
+                    {meta.eyebrow}
+                  </span>
+                  <span className="rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-ui text-[11px] font-medium">
+                    {isVisible ? "Aktif" : "Tersembunyi"}
+                  </span>
+                </div>
+                <p className="mt-2 font-ui text-xl font-bold">{meta.title}</p>
+                <p className="mt-1 font-ui text-sm">{meta.description}</p>
               </button>
-            </div>
-
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {WIDGET_CATALOG.map((meta) => {
-                const current = dashboardLayout.widgets.find((w) => w.id === meta.id);
-                const isVisible = current?.visible ?? false;
-                return (
-                  <button
-                    key={meta.id}
-                    type="button"
-                    onClick={() => toggleWidgetVisibility(meta.id)}
-                    aria-pressed={isVisible}
-                    className={`rounded-[25px] border border-ink-black p-4 text-left transition-colors cursor-pointer ${
-                      isVisible ? "bg-eclipse-green" : "bg-paper-white hover:bg-eclipse-green/30"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-ui text-xs font-medium opacity-75">
-                        {meta.eyebrow}
-                      </span>
-                      <span className="rounded-[25px] border border-ink-black bg-paper-white px-2.5 py-0.5 font-ui text-[11px] font-medium">
-                        {isVisible ? "Aktif" : "Tersembunyi"}
-                      </span>
-                    </div>
-                    <p className="mt-2 font-ui text-xl font-bold">{meta.title}</p>
-                    <p className="mt-1 font-ui text-sm">{meta.description}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+            );
+          })}
         </div>
-      )}
+      </FormModal>
     </div>
   );
 }
