@@ -6,6 +6,7 @@ import {
   Outfit,
   Plus_Jakarta_Sans,
 } from "next/font/google";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import {
   DOMPETKU_CLERK_BASE_APPEARANCE,
   DOMPETKU_CLERK_LOCALIZATION,
@@ -105,6 +106,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           {children}
         </ClerkProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
