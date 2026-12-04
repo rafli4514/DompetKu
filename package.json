@@ -22,6 +22,7 @@
     "@lottiefiles/dotlottie-react": "^0.22.3",
     "@lottiefiles/dotlottie-wc": "^0.12.2",
     "@supabase/supabase-js": "^2.119.2",
+    "@vercel/analytics": "^2.0.1",
     "lucide-react": "^1.79.0",
     "next": "16.4.6",
     "react": "19.3.0",

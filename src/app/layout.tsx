@@ -10,6 +10,7 @@ import {
   DOMPETKU_CLERK_BASE_APPEARANCE,
   DOMPETKU_CLERK_LOCALIZATION,
 } from "@/lib/clerk-appearance";
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -105,6 +106,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           {children}
         </ClerkProvider>
+        <Analytics />
       </body>
     </html>
   );
